@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type ApiError } from "./api";
+import { type Trend, TrendChart } from "./Charts";
 import { about } from "./ExercisePicker";
 import { clock, distance, type Exercise, number, type Result, resultsText } from "./training";
 import { Sheet } from "./ui";
@@ -8,6 +9,7 @@ interface Detail {
   instructions: string[];
   history: {
     sessions: { workout_id: string; date: string; sets: Result[] }[];
+    trend: Trend | null;
     bests: { weight: number; e1rm: number; reps: number; seconds: number; distance: number };
   };
 }
@@ -50,6 +52,9 @@ export function ExerciseInfo({ exercise, onClose }: { exercise: Exercise; onClos
             </div>
           ))}
         </dl>
+      )}
+      {detail?.history.trend && detail.history.trend.points.length > 1 && (
+        <TrendChart trend={detail.history.trend} />
       )}
       {detail && detail.history.sessions.length > 0 && (
         <section>

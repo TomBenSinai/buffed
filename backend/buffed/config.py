@@ -26,6 +26,7 @@ class Config:
     """Claude Code's own folder. It holds the login, which this app never opens."""
     workspace_dir: Path
     """An empty folder Claude Code runs in."""
+    backup_dir: Path
     static_dir: Path | None = None
     provider: Literal["claude", "fake"] = "claude"
     auth_mode: AuthMode = "subscription"
@@ -76,8 +77,10 @@ def load_config(environ: MutableMapping[str, str] | None = None) -> Config:
     if provider not in ("claude", "fake"):
         raise SystemExit("BUFFED_PROVIDER must be 'claude' or 'fake'")
     static = env.get("BUFFED_STATIC_DIR")
+    data_dir = Path(env.get("BUFFED_DATA_DIR") or "/data")
     return Config(
-        data_dir=Path(env.get("BUFFED_DATA_DIR") or "/data"),
+        data_dir=data_dir,
+        backup_dir=Path(env.get("BUFFED_BACKUP_DIR") or data_dir / "backups"),
         claude_dir=claude_dir,
         workspace_dir=Path(env.get("BUFFED_WORKSPACE_DIR") or "/tmp/workspace"),
         static_dir=Path(static) if static else None,

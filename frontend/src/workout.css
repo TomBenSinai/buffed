@@ -428,6 +428,7 @@ label.form {
 /* Weight and reps share a row, so both stay in view above the rest timer. */
 .fields:has(.stepper + .stepper) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end; /* a long weight is written smaller */
 }
 
 .fields:has(.stepper + .stepper) .stepper {
@@ -452,6 +453,10 @@ label.form {
 .fields:has(.stepper + .stepper) .stepper output {
   max-width: 44vw;
   font-size: clamp(64px, 22vw, 92px);
+}
+
+.fields:has(.stepper + .stepper) .stepper .long {
+  font-size: clamp(48px, 17vw, 72px);
 }
 
 .stepper {
@@ -722,4 +727,147 @@ label.form {
 .record {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Charts */
+
+.chart {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.chart figcaption .aside:first-child {
+  flex-basis: 100%;
+}
+
+.chart figcaption strong {
+  font: 600 34px/1 var(--display);
+}
+
+.chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.chart text {
+  fill: var(--quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .grid {
+  stroke: var(--line);
+}
+
+.chart .cursor {
+  stroke: var(--quiet);
+}
+
+.chart polyline,
+.sparkline polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart circle {
+  fill: var(--accent);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.weeks {
+  height: 132px;
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+
+.weeks button {
+  flex: 1;
+  height: 100%;
+  padding: 0 1px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.weeks i {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--accent) 60%, var(--ink));
+}
+
+.weeks button[aria-pressed="true"] i {
+  background: var(--accent);
+}
+
+/* A picked week without training still shows where you are. */
+.weeks button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--quiet);
+}
+
+.week-names {
+  display: flex;
+  justify-content: space-between;
+  color: var(--quiet);
+  font-size: 13px;
+  margin-top: -4px;
+}
+
+.muscles {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.muscles li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.muscles .track {
+  height: 14px;
+}
+
+.muscles i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+.muscles b {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.item.with-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.with-line .sparkline {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
+
+.sparkline circle {
+  fill: var(--accent);
 }

@@ -121,6 +121,8 @@ export class ApiError extends Error {
   }
 }
 
+const TIMEOUT_MS = 30_000;
+
 let onSignedOut = () => {};
 
 export function whenSignedOut(callback: () => void) {
@@ -134,6 +136,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       method,
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // With bad reception a request can hang for minutes, and nothing after it would be sent.
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
     throw new ApiError(0, "Can't reach the server. Check Tailscale and your connection.");

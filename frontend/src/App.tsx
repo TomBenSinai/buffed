@@ -26,6 +26,9 @@ interface OpenChat {
   isNew: boolean;
 }
 
+/** Set while signed in on this phone, so the app opens before the server has answered. */
+const SIGNED_IN = "buffed.signedIn";
+
 const newChat = (): OpenChat => ({ id: crypto.randomUUID(), isNew: true });
 
 /** iOS often closes home screen apps, so come back to a chat from this session. */
@@ -39,13 +42,23 @@ function lastChat(): OpenChat {
   return newChat();
 }
 
+interface Me {
+  signed_in: boolean;
+  password_set: boolean;
+}
+
 export function App() {
-  const [me, setMe] = useState<{ signed_in: boolean; password_set: boolean } | null>(null);
+  const [me, setMe] = useState<Me | null>(() =>
+    localStorage.getItem(SIGNED_IN) ? { signed_in: true, password_set: true } : null,
+  );
   const [problem, setProblem] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setMe(await api("GET", "/me"));
+      const found = await api<Me>("GET", "/me");
+      if (!found.signed_in) localStorage.removeItem(SIGNED_IN);
+      else localStorage.setItem(SIGNED_IN, "1");
+      setMe(found);
       setProblem(null);
     } catch (error) {
       setProblem((error as ApiError).message);
@@ -53,11 +66,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    whenSignedOut(() => setMe((m) => (m ? { ...m, signed_in: false } : m)));
+    whenSignedOut(() => {
+      localStorage.removeItem(SIGNED_IN);
+      setMe((m) => (m ? { ...m, signed_in: false } : m));
+    });
     void load();
   }, [load]);
 
-  if (problem) {
+  if (problem && !me?.signed_in) {
     return (
       <main className="login">
         <h1>Offline</h1>
@@ -70,7 +86,14 @@ export function App() {
   }
   if (!me) return null;
   if (!me.signed_in) return <Login passwordSet={me.password_set} onDone={() => void load()} />;
-  return <Shell onSignedOut={() => setMe({ ...me, signed_in: false })} />;
+  return (
+    <Shell
+      onSignedOut={() => {
+        localStorage.removeItem(SIGNED_IN);
+        setMe({ ...me, signed_in: false });
+      }}
+    />
+  );
 }
 
 type Tab = "trainer" | "workout" | "history" | "settings";

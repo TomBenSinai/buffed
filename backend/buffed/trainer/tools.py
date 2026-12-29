@@ -134,7 +134,9 @@ def build_tools(
     def _history(args: OneExercise) -> Any:
         with sessions() as db:
             exercise = find_exercise(db, args.exercise_id)
-            return {"name": exercise.name, **exercise_history(db, exercise.id)}
+            history = exercise_history(db, exercise.id)
+            del history["trend"]  # made for the chart, and in the sessions already
+            return {"name": exercise.name, **history}
 
     @add(
         "get_personal_records",

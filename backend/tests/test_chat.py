@@ -194,6 +194,7 @@ def test_the_frontend_is_served_without_leaking_other_files(config, sessions, pr
         page = client.get("/any/page")
         assert "app" in page.text and "frame-ancestors 'none'" in str(page.headers)
         assert "immutable" in client.get("/assets/a.js").headers["cache-control"]
+        assert client.get("/assets/old.js").status_code == 404
         assert "secret" not in client.get("/%2e%2e/secret.txt").text
         assert client.get("/api/nope").status_code == 404
 

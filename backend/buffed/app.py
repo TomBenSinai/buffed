@@ -1,8 +1,10 @@
 """The web server: API, security headers and the built frontend."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -12,7 +14,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 
-from . import auth
+from . import auth, backup, export
+from .backup import BackupKeeper
 from .config import MODELS, Config, load_config
 from .db import Chat, ChatMessage, Workout, get_setting, open_database, set_setting
 from .deps import Db
@@ -250,6 +253,28 @@ def write_settings(body: SettingsBody, request: Request, db: Db) -> dict:
     return read_settings(request, db)
 
 
+@private.get("/backups")
+def backup_status(request: Request) -> dict:
+    return request.app.state.backups.status()
+
+
+@private.get("/export.json")
+def export_json(db: Db) -> JSONResponse:
+    return JSONResponse(export.as_json(db), headers=_download("json"))
+
+
+@private.get("/export.csv")
+def export_csv(db: Db) -> Response:
+    # The mark at the start makes Excel read accents and other alphabets correctly.
+    content = export.as_csv(db).encode("utf-8-sig")
+    return Response(content, media_type="text/csv; charset=utf-8", headers=_download("csv"))
+
+
+def _download(kind: str) -> dict[str, str]:
+    name = f"buffed-{datetime.now():%Y-%m-%d}.{kind}"
+    return {"Content-Disposition": f'attachment; filename="{name}"'}
+
+
 private.include_router(workout_router)
 private.include_router(memory_router)
 
@@ -260,6 +285,12 @@ def create_app(config: Config | None = None, provider: TrainerProvider | None = 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         config.data_dir.mkdir(parents=True, exist_ok=True)
+        keeper = BackupKeeper(config)
+        try:
+            backup.before_update(config)
+        except Exception as error:  # the app is still more use running than not
+            logging.getLogger("buffed").exception("No backup before the update")
+            keeper.problem = f"The last backup failed: {error}"
         sessions = open_database(config.database_url)
         seed(sessions)
         app.state.config = config
@@ -268,7 +299,10 @@ def create_app(config: Config | None = None, provider: TrainerProvider | None = 
         app.state.runs = RunManager(sessions, app.state.provider)
         app.state.runs.recover()
         app.state.throttle = auth.LoginThrottle()
+        app.state.backups = keeper
+        backups = asyncio.create_task(keeper.run())
         yield
+        backups.cancel()
         await app.state.runs.shutdown()
 
     app = FastAPI(
@@ -302,6 +336,9 @@ def create_app(config: Config | None = None, provider: TrainerProvider | None = 
                 hashed = path.startswith("assets/")
                 cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
                 return FileResponse(file, headers={"Cache-Control": cache})
+            if path.startswith("assets/"):
+                # From an older version. The page itself must never be saved in its place.
+                raise HTTPException(404, "Not found.")
             return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app

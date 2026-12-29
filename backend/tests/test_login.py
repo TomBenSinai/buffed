@@ -42,6 +42,11 @@ from .conftest import PASSWORD
         ("POST", "/api/sync"),
         ("GET", "/api/workouts"),
         ("GET", "/api/workouts/active"),
+        ("GET", "/api/workouts/recent"),
+        ("GET", "/api/stats"),
+        ("GET", "/api/backups"),
+        ("GET", "/api/export.json"),
+        ("GET", "/api/export.csv"),
         ("GET", "/api/workouts/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
     ],
 )
@@ -61,7 +66,7 @@ def test_the_list_of_public_routes_is_exact(anonymous):
 
     assert {r.path for r in routes(public)} == {"/api/health", "/api/me", "/api/login"}
     guarded = {(m, r.path) for r in routes(private) for m in r.methods}
-    assert len(guarded) == 28, "Add the new route to the list above, then change this number"
+    assert len(guarded) == 33, "Add the new route to the list above, then change this number"
 
 
 def test_login_and_logout(anonymous, sessions):

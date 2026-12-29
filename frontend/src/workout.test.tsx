@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { flush, pending, push } from "./outbox";
-import type { Exercise } from "./training";
+import { type Exercise, newRow, type Workout } from "./training";
 
 const base = {
   category: "strength",
@@ -41,6 +41,8 @@ const library: Exercise[] = [
 
 type Sent = { type: string; row: Record<string, unknown> };
 let online: boolean;
+let signedIn: boolean;
+let recent: Workout[];
 let sent: Sent[];
 let requests: number;
 let rejected: { index: number; reason: string }[];
@@ -54,6 +56,8 @@ const saved = (type: string) => {
 beforeEach(() => {
   localStorage.clear();
   online = true;
+  signedIn = true;
+  recent = [];
   sent = [];
   rejected = [];
   requests = 0;
@@ -61,7 +65,7 @@ beforeEach(() => {
     if (!online) throw new TypeError("offline");
     const path = url.replace(/^\/api/, "").replace(/\?.*/, "");
     const answers: Record<string, unknown> = {
-      "/me": { signed_in: true, password_set: true },
+      "/me": { signed_in: signedIn, password_set: true },
       "/claude/status": {
         state: "ready",
         auth_mode: "fake",
@@ -80,6 +84,7 @@ beforeEach(() => {
       ],
       "/progress": {},
       "/workouts": [],
+      "/workouts/recent": recent,
     };
     if (path === "/sync") {
       requests++;
@@ -352,4 +357,51 @@ test("a draft in the chat survives a look at the workout", async () => {
   expect((screen.getByLabelText("Message your trainer") as HTMLTextAreaElement).value).toBe(
     "bar is taken",
   );
+});
+
+test("the app opens without a connection, and an earlier workout can be repeated", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  recent = [
+    {
+      id,
+      title: "Chest and core",
+      status: "finished",
+      source: "manual",
+      location_id: "gym",
+      started_at: "2026-01-01T10:00:00Z",
+      finished_at: "2026-01-01T11:00:00Z",
+      rating: null,
+      notes: null,
+      exercises: [
+        { ...newRow(id, library[0]!, 0), sets: [] },
+        { ...newRow(id, library[2]!, 1), sets: [] },
+      ],
+    },
+  ];
+  const first = render(<App />);
+  await waitFor(() => expect(localStorage.getItem("buffed.library")).toContain("Chest and core"));
+  first.unmount();
+
+  online = false;
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Workout" })); // there at once, no waiting
+  screen.getByText("Bench Press, Plank");
+  fireEvent.click(screen.getByText("Chest and core"));
+  fireEvent.click(screen.getByText("Start workout"));
+  fireEvent.click(await screen.findByText("Log set"));
+  expect(sent).toEqual([]);
+  expect(pending()).toBe(4); // the workout, two exercises and a set
+
+  online = true;
+  await act(() => flush());
+  expect(saved("set")).toHaveLength(1);
+  expect(saved("workout")[0]!.id).not.toBe(id);
+});
+
+test("a phone that was signed out meanwhile asks for the password", async () => {
+  localStorage.setItem("buffed.signedIn", "1");
+  signedIn = false;
+  render(<App />);
+  await screen.findByLabelText("App password");
+  expect(localStorage.getItem("buffed.signedIn")).toBeNull();
 });

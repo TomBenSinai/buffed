@@ -123,6 +123,7 @@ beforeEach(() => {
       "GET /locations": [{ id: "gym", name: "Gym", equipment: [{ name: "barbell", step_kg: 2.5 }] }],
       "GET /progress": {},
       "GET /workouts": [],
+      "GET /workouts/recent": [],
       "GET /workouts/active": null,
       "GET /settings": { model: "m", models: [] },
       "GET /memory": notes,

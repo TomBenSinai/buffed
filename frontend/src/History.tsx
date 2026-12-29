@@ -3,6 +3,7 @@ import { api, type ApiError, type ClaudeStatus } from "./api";
 import { ExerciseInfo } from "./ExerciseInfo";
 import { BackIcon } from "./icons";
 import { flush } from "./outbox";
+import { ProgressView } from "./Progress";
 import { Review } from "./Review";
 import { planWorkout, reopenWorkout, sendWorkout, useStore } from "./store";
 import {
@@ -15,7 +16,7 @@ import {
   type Workout,
   workingSets,
 } from "./training";
-import { ConfirmButton } from "./ui";
+import { Choices, ConfirmButton } from "./ui";
 
 export interface Summary {
   id: string;
@@ -64,7 +65,36 @@ interface Props {
 
 export function HistoryPage({ openId, onOpen, ...props }: Props) {
   if (openId) return <WorkoutDetail id={openId} onBack={() => onOpen(null)} {...props} />;
-  return <WorkoutList onOpen={onOpen} />;
+  return <Overview onOpen={onOpen} />;
+}
+
+/** Remembered while the app is open, so coming back from a workout doesn't switch. */
+let lastView: "workouts" | "progress" = "workouts";
+
+function Overview({ onOpen }: { onOpen: (id: string) => void }) {
+  const [view, setView] = useState(lastView);
+  return (
+    <>
+      <header className="bar">
+        <h1>History</h1>
+      </header>
+      <main className="page">
+        <Choices
+          label="Show"
+          options={[
+            { value: "workouts", name: "Workouts" },
+            { value: "progress", name: "Progress" },
+          ]}
+          value={view}
+          onChange={(next) => {
+            lastView = next;
+            setView(next);
+          }}
+        />
+        {view === "workouts" ? <WorkoutList onOpen={onOpen} /> : <ProgressView />}
+      </main>
+    </>
+  );
 }
 
 function WorkoutList({ onOpen }: { onOpen: (id: string) => void }) {
@@ -88,10 +118,6 @@ function WorkoutList({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <>
-      <header className="bar">
-        <h1>History</h1>
-      </header>
-      <main className="page">
         {problem && (
           <p className="problem" role="alert">
             {problem}
@@ -118,7 +144,6 @@ function WorkoutList({ onOpen }: { onOpen: (id: string) => void }) {
             Show older
           </button>
         )}
-      </main>
     </>
   );
 }

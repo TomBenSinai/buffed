@@ -20,6 +20,7 @@ services:
       BUFFED_ANTHROPIC_API_KEY: ${BUFFED_ANTHROPIC_API_KEY:-}
     volumes:
       - data:/data
+      - ${BUFFED_BACKUPS:-backups}:/backups
       # Your Claude login. Keep this volume private and out of backups.
       - claude-auth:/claude
     read_only: true
@@ -32,4 +33,5 @@ services:
 
 volumes:
   data:
+  backups:
   claude-auth:

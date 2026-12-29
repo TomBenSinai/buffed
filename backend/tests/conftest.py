@@ -22,6 +22,7 @@ def config(tmp_path: Path) -> Config:
         data_dir=data,
         claude_dir=tmp_path / "claude",
         workspace_dir=tmp_path / "workspace",
+        backup_dir=tmp_path / "backups",
         provider="fake",
         secure_cookies=False,
     )

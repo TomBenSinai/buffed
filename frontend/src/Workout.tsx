@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ApiError } from "./api";
 import { ExerciseInfo } from "./ExerciseInfo";
 import { ExercisePicker } from "./ExercisePicker";
-import type { Summary } from "./History";
 import { Planner } from "./Planner";
 import { PlanList } from "./PlanList";
 import { EditPlan, EditSet, Finish } from "./WorkoutSheets";
@@ -91,7 +89,7 @@ function Waiting({ count }: { count: number }) {
   if (!slow) return null;
   return (
     <p className="notice" role="status">
-      Offline. {count} {count === 1 ? "change is" : "changes are"} safe on this phone and will sync.
+      Offline. {count} {count === 1 ? "change" : "changes"} safe on this phone.
     </p>
   );
 }
@@ -99,22 +97,12 @@ function Waiting({ count }: { count: number }) {
 // -- before a workout ---------------------------------------------------------
 
 function Idle({ onAskTrainer }: { onAskTrainer: () => void }) {
-  const [recent, setRecent] = useState<Summary[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    api<Summary[]>("GET", "/workouts?limit=5")
-      .then(setRecent)
-      .catch(() => {});
-  }, []);
-
-  const repeat = async (id: string) => {
-    try {
-      planWorkout(await api<Workout>("GET", `/workouts/${id}`));
-    } catch (error) {
-      setProblem((error as ApiError).message);
-    }
-  };
+  const { recent, exercises } = useStore();
+  const names = (w: Workout) =>
+    w.exercises
+      .filter((r) => r.status !== "swapped")
+      .flatMap((r) => exercises.get(r.exercise_id)?.name ?? [])
+      .join(", ");
 
   return (
     <main className="page">
@@ -125,20 +113,15 @@ function Idle({ onAskTrainer }: { onAskTrainer: () => void }) {
       <button className="small wide" onClick={() => planWorkout()}>
         Plan it yourself
       </button>
-      {problem && (
-        <p className="problem" role="alert">
-          {problem}
-        </p>
-      )}
       {recent.length > 0 && (
         <section>
           <h2>Do one again</h2>
           <ul className="list">
             {recent.map((w) => (
               <li key={w.id}>
-                <button className="item" onClick={() => void repeat(w.id)}>
+                <button className="item" onClick={() => planWorkout(w)}>
                   <strong>{w.title}</strong>
-                  <span>{w.exercises.join(", ")}</span>
+                  <span>{names(w)}</span>
                 </button>
               </li>
             ))}

@@ -81,6 +81,7 @@ export function Stepper({ min = 0, max = Infinity, ...p }: StepperProps) {
             inputMode={p.whole ? "numeric" : "decimal"}
             value={typed ?? shown}
             aria-label={p.label}
+            className={(typed ?? shown).length > 4 ? "long" : undefined}
             style={{ width: `${Math.max(2, (typed ?? shown).length) + 0.3}ch` }}
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => type(e.target.value)}

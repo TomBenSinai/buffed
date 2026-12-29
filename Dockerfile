@@ -25,13 +25,14 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13-slim AS base
 RUN useradd --uid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nologin buffed \
-  && install -d -o buffed -g buffed -m 700 /data /claude
+  && install -d -o buffed -g buffed -m 700 /data /claude /backups
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HOME=/tmp \
     CLAUDE_CONFIG_DIR=/claude \
     DISABLE_AUTOUPDATER=1 \
-    BUFFED_DATA_DIR=/data
+    BUFFED_DATA_DIR=/data \
+    BUFFED_BACKUP_DIR=/backups
 
 FROM backend AS test-deps
 RUN uv sync --frozen --no-editable

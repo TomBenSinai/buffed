@@ -4,6 +4,7 @@ import "./workout.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { keepOnPhone } from "./offline";
 
 // The iPhone keyboard covers the page instead of resizing it, so follow the visible part.
 const viewport = window.visualViewport;
@@ -29,3 +30,5 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+keepOnPhone();

@@ -143,6 +143,7 @@ def _equipment_of(db: Db) -> dict[str, str]:
 
 
 def exercise_history(db: Db, exercise_id: str, limit: int = 10) -> dict:
+    exercise = db.get(Exercise, exercise_id)
     sessions = _sessions(db, exercise_id).get(exercise_id, [])
     best = bests([x for _, s in sessions for x in s.sets], len(sessions))
     return {
@@ -157,6 +158,82 @@ def exercise_history(db: Db, exercise_id: str, limit: int = 10) -> dict:
             for workout, session in sessions[:limit]
         ],
         "bests": asdict(best),
+        "trend": trend(sessions, exercise),
+    }
+
+
+TRENDS = {
+    "weight_reps": ("e1rm", "weight", "reps"),
+    "reps": ("reps",),
+    "time": ("seconds",),
+    "distance": ("distance",),
+}
+"""What to follow over time for each kind of exercise: the first one there are results for."""
+
+
+def _best(kind: str, sets: list[SetResult]) -> float | None:
+    values = {
+        "e1rm": lambda s: estimate_1rm(s.weight_kg, s.reps),
+        "weight": lambda s: s.weight_kg,
+        "reps": lambda s: s.reps,
+        "seconds": lambda s: s.seconds,
+        "distance": lambda s: s.distance_m,
+    }[kind]
+    return max((v for s in sets if (v := values(s))), default=None)
+
+
+def trend(sessions: list[tuple[Workout, Session]], exercise: Exercise) -> dict | None:
+    """The best result of every session, oldest first."""
+    if not sessions:
+        return None
+    # 40 kg on one gym's machine isn't 40 kg on another's, so follow the place used last.
+    same = _comparable(sessions, exercise.equipment, sessions[0][0].location_id)
+    for kind in TRENDS[exercise.log_type]:
+        points = [
+            {"date": iso(session.date), "value": value}
+            for _, session in reversed(same)
+            if (value := _best(kind, session.sets))
+        ]
+        if points:
+            return {"kind": kind, "points": points}
+    return None
+
+
+def stats(db: Db, weeks: int = 12) -> dict:
+    """The numbers behind the progress page."""
+    today = now().astimezone().date()
+    monday = today - timedelta(days=today.weekday())
+    per_week = {
+        (monday - timedelta(weeks=n)).isoformat(): {"workouts": 0, "sets": 0}
+        for n in reversed(range(weeks))
+    }
+    since = now() - timedelta(weeks=weeks, days=1)
+    recent = select(Workout).where(Workout.status == "finished", Workout.started_at >= since)
+    for workout in db.scalars(recent):
+        day = workout.started_at.astimezone().date()
+        week = per_week.get((day - timedelta(days=day.weekday())).isoformat())
+        if week:
+            week["workouts"] += 1
+            week["sets"] += sum(len(working_sets(row)) for row in workout.exercises)
+    exercises = {e.id: e for e in db.scalars(select(Exercise))}
+    found = []
+    for id, sessions in _sessions(db).items():
+        if line := trend(sessions, exercises[id]):
+            best = max(line["points"], key=lambda p: p["value"])
+            found.append(
+                {
+                    "exercise_id": id,
+                    "times": len(sessions),
+                    "last": iso(sessions[0][1].date),
+                    "kind": line["kind"],
+                    "best": best,
+                    "values": [p["value"] for p in line["points"][-12:]],
+                }
+            )
+    return {
+        "weeks": [{"start": start, **week} for start, week in per_week.items()],
+        "muscles": weekly_sets(db, days=28),
+        "exercises": found,
     }
 
 

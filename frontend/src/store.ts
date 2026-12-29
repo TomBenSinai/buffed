@@ -41,6 +41,8 @@ interface State {
   places: Place[];
   placeId: string | null;
   progress: Record<string, Progress>;
+  /** The last workouts in full, to repeat one without a connection. */
+  recent: Workout[];
   workout: Workout | null;
   /** The exercise the user picked, when it isn't simply the next one. */
   focus: string | null;
@@ -64,6 +66,7 @@ const empty: State = {
   places: [],
   placeId: null,
   progress: {},
+  recent: [],
   workout: null,
   focus: null,
   drafts: {},
@@ -122,13 +125,13 @@ function read<T>(key: string): T | null {
 
 // -- loading ------------------------------------------------------------------
 
-type Library = { exercises: Exercise[]; places: Place[]; progress: Record<string, Progress> };
+type Library = Pick<State, "places" | "progress" | "recent"> & { exercises: Exercise[] };
 
 const byId = (list: Exercise[]) => new Map(list.map((e) => [e.id, e]));
 
 function saveLibrary() {
-  const { exercises, places, progress } = state;
-  write(LIBRARY, { exercises: [...exercises.values()], places, progress });
+  const { exercises, places, progress, recent } = state;
+  write(LIBRARY, { exercises: [...exercises.values()], places, progress, recent });
 }
 
 /** Show what the phone has, then bring it up to date. Returns the cleanup. */
@@ -192,7 +195,11 @@ async function loadProgress() {
   const placeId = state.workout?.location_id ?? state.placeId;
   try {
     const query = placeId ? `?location_id=${placeId}` : "";
-    set({ progress: await api("GET", `/progress${query}`) });
+    const [progress, recent] = await Promise.all([
+      api<State["progress"]>("GET", `/progress${query}`),
+      api<Workout[]>("GET", "/workouts/recent"),
+    ]);
+    set({ progress, recent });
     saveLibrary();
   } catch {
     // Same here.

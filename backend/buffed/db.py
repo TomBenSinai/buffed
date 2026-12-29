@@ -292,11 +292,16 @@ def trainer_sessions(sessions: SessionFactory) -> SessionFactory:
     return sessionmaker(engine, expire_on_commit=False)
 
 
+def migrations() -> AlembicConfig:
+    cfg = AlembicConfig()
+    cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    return cfg
+
+
 def open_database(url: str) -> SessionFactory:
     """Bring the schema up to date and return a session factory."""
     engine = make_engine(url)
-    cfg = AlembicConfig()
-    cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    cfg = migrations()
     with engine.begin() as connection:
         cfg.attributes["connection"] = connection
         command.upgrade(cfg, "head")

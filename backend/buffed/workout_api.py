@@ -14,6 +14,7 @@ from .history import (
     exercise_history,
     finished_workouts,
     progress,
+    stats,
     summary_dict,
     workout_dict,
     workout_records,
@@ -186,6 +187,17 @@ def list_workouts(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> list[dict]:
     return [summary_dict(w) for w in finished_workouts(db, before, limit)]
+
+
+@router.get("/workouts/recent")
+def read_recent(db: Db) -> list[dict]:
+    """The last workouts in full. The phone keeps them, to repeat one without a connection."""
+    return [workout_dict(w) for w in finished_workouts(db, limit=5)]
+
+
+@router.get("/stats")
+def read_stats(db: Db) -> dict:
+    return stats(db)
 
 
 @router.get("/workouts/{workout_id}")

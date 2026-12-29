@@ -1,3 +1,4 @@
+import { DataSection } from "./Data";
 import { PlacesSection } from "./Places";
 import { MemorySection } from "./Memory";
 import { useEffect, useState } from "react";
@@ -117,6 +118,7 @@ export function SettingsPage({ status, onRefresh, onSignedOut }: Props) {
       </section>
       <MemorySection />
       <PlacesSection />
+      <DataSection />
       <section>
         <h2>This device</h2>
         <button className="small" onClick={() => void signOut()}>

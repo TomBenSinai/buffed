@@ -9,14 +9,14 @@ Buffed is an independent project. It isn't made or endorsed by Anthropic.
 
 ## Status
 
-Buffed is being built in stages.
+Everything planned for the first version works.
 
 | Stage | What it adds | |
 |---|---|---|
 | 1 | Trainer chat, app login, Claude sign-in and status | Working |
 | 2 | Exercise library, workout logging, timers, history | Working |
 | 3 | Workout cards, live changes, memory, reviews | Working |
-| 4 | Opening the app offline, charts, export, scheduled backups | Next |
+| 4 | Opening the app offline, charts, export, daily backups | Working |
 
 ## What you need
 
@@ -90,7 +90,11 @@ remembers the address. It only stays off if you stop it yourself with `docker co
 - **Next weight.** Buffed suggests it with double progression: first more reps, then more weight. It
   starts lighter after a long break. The maths is in [training.py](backend/buffed/training.py).
 - **Bad reception.** Every set is saved on the phone first and sent when there is a connection, so
-  sets don't get lost or doubled. Opening the app without a connection comes in stage 4.
+  sets don't get lost or doubled. The app also opens without a connection: you can plan a workout,
+  repeat one of your last five, train and finish. The trainer, History and Settings need the server.
+- **Progress.** History shows your sets per week, sets per muscle and personal records. Tap an exercise
+  for its chart. Machines and cables are compared only within one place, because 40 kg differs from
+  gym to gym.
 
 The trainer follows [training rules](docs/training-rules.md) taken from published research.
 
@@ -129,35 +133,42 @@ git pull
 docker compose up -d --build
 ```
 
-Database changes are applied at startup, so make a backup first. The Claude Code version is fixed by
+If an update changes the database, Buffed makes a backup first. The Claude Code version is fixed by
 `claude-agent-sdk` in `backend/pyproject.toml`, and updates together with it.
+
+Your phone keeps a copy of the app, so it notices an update when you open it and then switches by
+itself. If you still see the old version, close the app and open it again.
 
 ## Backup and restore
 
-A backup is one file with your workouts, chats and settings. It doesn't contain your Claude login, so you sign
-in again after moving to a new server.
+Buffed backs itself up every day and keeps the last 30 days. Settings shows when it last worked. A
+backup is one file with your workouts, chats, notes, settings and app password. It doesn't contain
+your Claude login, so you sign in again after moving to a new server.
 
 ```sh
-mkdir -p backups
-docker compose exec -T app python -c "
-import sqlite3, sys
-copy = sqlite3.connect('/tmp/backup.db')
-sqlite3.connect('/data/buffed.db').backup(copy)
-copy.close()
-sys.stdout.buffer.write(open('/tmp/backup.db', 'rb').read())
-" > backups/buffed-$(date +%F).db
+docker compose exec app buffed backup          # make one now
+docker compose exec app buffed backups         # list them
+docker compose cp app:/backups ./my-backups    # copy them all to this folder
 ```
 
-Restoring replaces everything in the app with the backup:
+**Keep a copy on another machine.** By default backups are in a Docker volume on the same disk as the
+app, which doesn't help if that disk breaks. Copy them away now and then, or set `BUFFED_BACKUPS` in
+`.env` to a folder on another disk.
+
+Restoring replaces everything in the app, also while it runs. What was there before is saved as a
+backup first, so you can undo it.
 
 ```sh
-docker compose stop app
-docker compose run --rm -T app sh -c \
-  'rm -f /data/buffed.db-wal /data/buffed.db-shm && cat > /data/buffed.db' < backups/buffed-2026-01-31.db
-docker compose up -d
+docker compose exec app buffed restore buffed-2026-01-31.db
+docker compose exec -T app buffed restore - < my-backups/buffed-2026-01-31.db   # from a file here
 ```
 
 Don't back up the `claude-auth` volume: it holds your Claude login.
+
+## Export
+
+Settings has two exports: a CSV with one line per set for a spreadsheet, and a JSON file with your
+workouts, places, own exercises, notes and chats.
 
 ## How the trainer is locked down
 
