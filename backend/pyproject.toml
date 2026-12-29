@@ -1,0 +1,45 @@
+[project]
+name = "buffed"
+version = "0.1.0"
+description = "Self-hosted workout app with an AI personal trainer"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  "alembic>=1.16",
+  "claude-agent-sdk==0.2.205",
+  "fastapi>=0.120",
+  "sqlalchemy>=2.0.40",
+  "uvicorn>=0.38",
+]
+
+[project.scripts]
+buffed = "buffed.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pytest>=8.4",
+    "pytest-asyncio>=1.2",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["buffed"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["real_binary: runs the real Claude Code binary against a local stub API"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

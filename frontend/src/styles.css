@@ -1,0 +1,648 @@
+:root {
+  --ink: #0c0c0e;
+  --raised: #18191c;
+  --line: #2c2e33;
+  --text: #f5f4f0;
+  --quiet: #a3a5ac;
+  --accent: #ff7a1a;
+  --bad: #ff9d8a;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  color-scheme: dark;
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--ink);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+
+.icon .solid {
+  fill: currentColor;
+}
+
+/* Layout */
+
+.app {
+  height: var(--visible-height, 100dvh);
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bar h1 {
+  flex: 1;
+  font-size: 28px;
+  padding: 0 8px;
+}
+
+.bare {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+}
+
+.bare:active {
+  background: var(--raised);
+}
+
+.primary,
+.small {
+  border-radius: 14px;
+  font-weight: 600;
+}
+
+.primary {
+  width: 100%;
+  min-height: 56px;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.small {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.small.danger {
+  color: var(--bad);
+}
+
+.link {
+  min-height: 44px;
+  padding: 0;
+  color: var(--bad);
+  text-decoration: underline;
+}
+
+.aside {
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.problem {
+  color: var(--bad);
+}
+
+/* Trainer */
+
+.chat-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  align-items: center;
+  padding: 8px 16px;
+  text-align: left;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.banner-more {
+  text-decoration: underline;
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Let the list scroll instead of squeezing what is in it. */
+.messages > * {
+  flex: none;
+}
+
+.empty {
+  margin: auto 0;
+  display: grid;
+  gap: 14px;
+}
+
+.empty h1 {
+  font-size: clamp(48px, 15vw, 76px);
+  line-height: 0.95;
+}
+
+.empty > p {
+  color: var(--quiet);
+  max-width: 34ch;
+}
+
+.starters {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.starters button {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.starters button:active {
+  color: var(--accent);
+}
+
+.message.user {
+  align-self: flex-end;
+  max-width: 86%;
+  display: grid;
+  justify-items: end;
+}
+
+.bubble {
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message.sending .bubble,
+.message.unsent .bubble {
+  opacity: 0.6;
+}
+
+.message.trainer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.prose {
+  overflow-wrap: anywhere;
+}
+
+.prose > * {
+  margin: 0;
+}
+
+.prose > * + * {
+  margin-top: 12px;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 22px;
+}
+
+.prose li + li {
+  margin-top: 4px;
+}
+
+.prose li::marker {
+  color: var(--accent);
+}
+
+.prose h1,
+.prose h2,
+.prose h3 {
+  font-size: 24px;
+}
+
+.prose a {
+  color: var(--accent);
+}
+
+.prose pre,
+.prose table {
+  display: block;
+  overflow-x: auto;
+}
+
+.prose th,
+.prose td {
+  padding: 4px 12px 4px 0;
+  text-align: left;
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.tool .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.tool.ok .icon {
+  color: var(--accent);
+}
+
+.failure {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.thinking {
+  display: flex;
+  gap: 6px;
+  height: 24px;
+  align-items: center;
+}
+
+.thinking span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--quiet);
+  animation: lift 1.2s infinite ease-in-out;
+}
+
+.thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes lift {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+.spinner.center {
+  width: 28px;
+  height: 28px;
+  margin: auto;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.notice {
+  padding: 8px 16px;
+  font-size: 15px;
+  border-top: 1px solid var(--line);
+}
+
+.notice.bad {
+  color: var(--bad);
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.keyboard .composer {
+  padding-bottom: 10px;
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 10px 16px;
+  min-height: 48px;
+  line-height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--raised);
+}
+
+.composer textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+.round {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+/* Login and setup */
+
+.login {
+  height: var(--visible-height, 100dvh);
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.login img {
+  margin-left: -20px;
+}
+
+.login h1 {
+  font-size: 68px;
+}
+
+.login form,
+.setup {
+  display: grid;
+  gap: 12px;
+}
+
+.login input[type="password"] {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.setup code {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+/* Settings */
+
+.settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+.settings section {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 24px 0;
+}
+
+.settings section + section {
+  border-top: 1px solid var(--line);
+}
+
+.settings h2 {
+  font-size: 24px;
+}
+
+.settings .state {
+  font: 600 44px/1 var(--display);
+}
+
+.settings .state:not(.ready) {
+  color: var(--accent);
+}
+
+.choices {
+  display: flex;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.choices button {
+  flex: 1;
+  min-height: 52px;
+  padding: 4px 6px;
+}
+
+.choices button[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Past chats */
+
+.chats {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: min(88vw, 400px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--ink);
+  color: var(--text);
+  border-right: 1px solid var(--line);
+}
+
+.chats::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.chats-body {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(6px + env(safe-area-inset-top)) 8px env(safe-area-inset-bottom) 16px;
+}
+
+.chats header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.chats h2 {
+  font-size: 28px;
+}
+
+.chats ul {
+  list-style: none;
+  padding: 0;
+}
+
+.chats li {
+  display: flex;
+  align-items: center;
+  min-height: 68px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chats .open {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  display: grid;
+  text-align: left;
+}
+
+.chats .open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chats .current .open span {
+  color: var(--accent);
+}
+
+.chats time {
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+.chats .bare {
+  color: var(--quiet);
+}
+
+.confirm {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirm span {
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking span {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
