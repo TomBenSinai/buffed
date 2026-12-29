@@ -192,3 +192,35 @@ def new_records(sets: list[SetResult], before: Bests) -> list[Record]:
         for kind in ("weight", "e1rm", "reps", "seconds", "distance")
         if getattr(after, kind) > getattr(before, kind) > 0
     ]
+
+
+@dataclass(frozen=True)
+class Planned:
+    """One exercise of a plan, as far as time is concerned."""
+
+    sets: int
+    rest_seconds: int
+    rep_min: int | None = None
+    rep_max: int | None = None
+    seconds: int | None = None
+    block: int | None = None
+
+
+SECONDS_PER_REP = 4
+SETUP_SECONDS = 60
+SETUP_IN_TURN_SECONDS = 15
+"""For each further exercise of a superset or circuit: they are set up together."""
+
+
+def plan_seconds(plan: list[Planned]) -> int:
+    """How long a plan takes: work, rest and setup. The app's `secondsLeft` does the same."""
+    total = 0.0
+    blocks = set()
+    for p in plan:
+        low = p.rep_min or 10
+        reps = (low + (p.rep_max or low)) / 2
+        total += p.sets * ((p.seconds or reps * SECONDS_PER_REP) + p.rest_seconds)
+        total += SETUP_IN_TURN_SECONDS if p.block in blocks else SETUP_SECONDS
+        if p.block is not None:
+            blocks.add(p.block)
+    return round(total)

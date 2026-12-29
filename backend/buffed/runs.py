@@ -5,6 +5,7 @@ saw last and gets the rest. The finished message is stored in the database.
 """
 
 import asyncio
+import copy
 import json
 import logging
 import time
@@ -14,7 +15,7 @@ from typing import Any
 from sqlalchemy import select, update
 
 from .db import Chat, ChatMessage, SessionFactory, new_id, now
-from .trainer.provider import Event, TrainerError, TrainerProvider, TurnRequest
+from .trainer.provider import Event, Situation, TrainerError, TrainerProvider, TurnRequest
 
 log = logging.getLogger("buffed.runs")
 
@@ -80,6 +81,17 @@ def apply_event(blocks: list[dict[str, Any]], event: Event) -> None:
             known["status"] = event["status"]
         else:
             blocks.append({k: event.get(k) for k in ("type", "id", "name", "status")})
+    elif event["type"] == "card":
+        blocks.append({"type": "card", "card": event["card"]})
+
+
+def _settle(blocks: list[dict[str, Any]], card_id: str, state: str) -> bool:
+    for block in blocks:
+        card = block.get("card") or {}
+        if card.get("id") == card_id and card.get("kind") == "change":
+            card["state"] = state
+            return True
+    return False
 
 
 def message_dict(message: ChatMessage) -> dict[str, Any]:
@@ -94,7 +106,16 @@ def message_dict(message: ChatMessage) -> dict[str, Any]:
 
 
 def message_text(message: ChatMessage) -> str:
-    return "\n".join(b["text"] for b in message.blocks if b["type"] == "text").strip()
+    """A message in words, for when Claude's own copy of the chat is gone."""
+    parts = []
+    for block in message.blocks:
+        if block["type"] == "text":
+            parts.append(block["text"])
+        elif block["type"] == "card" and block["card"]["kind"] == "workout":
+            workout = block["card"]["workout"]
+            ids = ", ".join(row["exercise_id"] for row in workout["exercises"])
+            parts.append(f"[Showed the workout {workout['title']!r}: {ids}]")
+    return "\n".join(parts).strip()
 
 
 class RunManager:
@@ -125,7 +146,14 @@ class RunManager:
             (r for r in self._runs.values() if r.chat_id == chat_id and not r.finished_at), None
         )
 
-    def start(self, chat_id: str, message_id: str, text: str, model: str) -> tuple[Run | None, str]:
+    def start(
+        self,
+        chat_id: str,
+        message_id: str,
+        text: str,
+        model: str,
+        situation: Situation | None = None,
+    ) -> tuple[Run | None, str]:
         """Store the user's message and start the reply.
 
         `message_id` comes from the phone, so sending the same message again
@@ -184,12 +212,27 @@ class RunManager:
                 prompt=text,
                 model=model,
                 session_id=chat.claude_session_id,
+                situation=situation or Situation(),
                 history=[(m.role, message_text(m)) for m in earlier if message_text(m)],
             )
         run = Run(chat_id, reply.id, request)
         self._runs[run.id] = run
         run.task = asyncio.create_task(self._execute(run))
         return run, reply.id
+
+    def settle_change(self, chat_id: str, card_id: str, state: str) -> bool:
+        """Remember what the user did with a suggested change."""
+        run = self.active_in(chat_id)
+        if run and _settle(run.blocks, card_id, state):
+            return True  # saved together with the reply
+        with self.sessions() as db:
+            for message in db.scalars(select(ChatMessage).where(ChatMessage.chat_id == chat_id)):
+                blocks = copy.deepcopy(message.blocks)
+                if _settle(blocks, card_id, state):
+                    message.blocks = blocks
+                    db.commit()
+                    return True
+        return False
 
     async def stop(self, run: Run) -> None:
         run.request.stop.set()

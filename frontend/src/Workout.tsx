@@ -56,7 +56,12 @@ type Open =
   | { sheet: "info"; exercise: Exercise }
   | { sheet: "set"; set: SetRow; exercise: Exercise };
 
-export function WorkoutPage({ onFinished }: { onFinished: (id: string | null) => void }) {
+interface Props {
+  onFinished: (id: string | null) => void;
+  onAskTrainer: () => void;
+}
+
+export function WorkoutPage({ onFinished, onAskTrainer }: Props) {
   const { workout, waiting, problem } = useStore();
   return (
     <>
@@ -66,7 +71,7 @@ export function WorkoutPage({ onFinished }: { onFinished: (id: string | null) =>
           <span className="banner-more">OK</span>
         </button>
       )}
-      {!workout && <Idle />}
+      {!workout && <Idle onAskTrainer={onAskTrainer} />}
       {workout?.status === "draft" && <Planner workout={workout} />}
       {workout && workout.status !== "draft" && (
         <Live workout={workout} onFinished={onFinished} />
@@ -93,7 +98,7 @@ function Waiting({ count }: { count: number }) {
 
 // -- before a workout ---------------------------------------------------------
 
-function Idle() {
+function Idle({ onAskTrainer }: { onAskTrainer: () => void }) {
   const [recent, setRecent] = useState<Summary[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -114,8 +119,11 @@ function Idle() {
   return (
     <main className="page">
       <h1 className="hero">Ready to train?</h1>
-      <button className="primary" onClick={() => planWorkout()}>
-        Plan a workout
+      <button className="primary" onClick={onAskTrainer}>
+        Ask your trainer
+      </button>
+      <button className="small wide" onClick={() => planWorkout()}>
+        Plan it yourself
       </button>
       {problem && (
         <p className="problem" role="alert">

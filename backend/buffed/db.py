@@ -1,5 +1,6 @@
 """Database models and setup."""
 
+import sqlite3
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -212,6 +213,20 @@ class SetLog(Base):
     deleted: Mapped[bool] = mapped_column(default=False)
 
 
+class MemoryNote(Base):
+    """Something the trainer should know in every chat. The user can see and change all of it."""
+
+    __tablename__ = "memory_note"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(12))
+    # goal | like | dislike | equipment | schedule | limitation | other
+    text: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10))  # stated (by the user) | inferred (by Claude)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, onupdate=now)
+
+
 def get_setting(db: Session, key: str) -> str | None:
     row = db.get(AppSetting, key)
     return row.value if row else None
@@ -219,6 +234,18 @@ def get_setting(db: Session, key: str) -> str | None:
 
 def set_setting(db: Session, key: str, value: str) -> None:
     db.merge(AppSetting(key=key, value=value))
+
+
+def lock_for_writing(db: Session) -> None:
+    """Wait for our turn to write before reading anything.
+
+    A transaction that reads first and writes later fails at once when something else
+    was saved in between, because SQLite can't move it to the newer state. Needed
+    wherever savepoints are used, since those open the transaction before the first write.
+    """
+    connection = db.connection().connection.driver_connection
+    if not connection.in_transaction:
+        connection.execute("BEGIN IMMEDIATE")
 
 
 def make_engine(url: str) -> Engine:
@@ -230,6 +257,39 @@ def make_engine(url: str) -> Engine:
             connection.execute(f"PRAGMA {pragma}")
 
     return engine
+
+
+TRAINER_MAY_WRITE = {"memory_note"}
+
+
+def trainer_sessions(sessions: SessionFactory) -> SessionFactory:
+    """The database as the AI trainer's tools get it.
+
+    SQLite itself refuses to change anything except the memory notes, so no tool
+    can delete or rewrite workout history, whatever its code or Claude does.
+    """
+    engine = make_engine(str(sessions.kw["bind"].url))
+
+    @event.listens_for(engine, "connect")
+    def _restrict(connection, _record):
+        allowed = {
+            sqlite3.SQLITE_SELECT,
+            sqlite3.SQLITE_READ,
+            sqlite3.SQLITE_FUNCTION,
+            sqlite3.SQLITE_TRANSACTION,
+            sqlite3.SQLITE_SAVEPOINT,
+            sqlite3.SQLITE_RECURSIVE,
+        }
+        writes = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}
+
+        def check(action, table, *_):
+            if action in allowed or (action in writes and table in TRAINER_MAY_WRITE):
+                return sqlite3.SQLITE_OK
+            return sqlite3.SQLITE_DENY
+
+        connection.set_authorizer(check)
+
+    return sessionmaker(engine, expire_on_commit=False)
 
 
 def open_database(url: str) -> SessionFactory:

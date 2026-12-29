@@ -643,3 +643,61 @@ button:disabled {
     animation-duration: 2.4s;
   }
 }
+
+/* Cards from the trainer */
+
+.card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  background: var(--raised);
+  border-radius: 18px;
+  text-align: left;
+}
+
+.card header {
+  display: grid;
+  gap: 6px;
+}
+
+.card h2 {
+  font-size: 32px;
+}
+
+.card footer {
+  display: grid;
+  gap: 12px;
+}
+
+.card footer .small {
+  min-height: 52px;
+}
+
+.card .list > li:last-child {
+  border-bottom: 0;
+}
+
+.card .item s {
+  color: var(--quiet);
+}
+
+.card.folded {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.card.folded span {
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.memory {
+  align-items: flex-start;
+}
+
+.memory .icon {
+  flex: none;
+  margin-top: 3px;
+}

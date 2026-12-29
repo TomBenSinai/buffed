@@ -5,7 +5,7 @@
  * once, saved on the phone, and sent to the server through the outbox.
  */
 import { useSyncExternalStore } from "react";
-import { api } from "./api";
+import { api, type ChangeCard } from "./api";
 import { flush, pending, push, watchOutbox } from "./outbox";
 import { beep, keepScreenOn } from "./signals";
 import {
@@ -48,6 +48,8 @@ interface State {
   timer: Timer | null;
   waiting: number;
   problem: string | null;
+  /** Workouts that ended since the app was opened. */
+  ended: Record<string, "finished" | "discarded">;
 }
 
 const LIBRARY = "buffed.library";
@@ -68,6 +70,7 @@ const empty: State = {
   timer: null,
   waiting: 0,
   problem: null,
+  ended: {},
 };
 
 let state = empty;
@@ -246,8 +249,18 @@ function send(type: "workout" | "exercise" | "set", row: object) {
 }
 
 export function sendWorkout(w: Workout) {
-  const { id, title, status, location_id, started_at, finished_at, rating, notes } = w;
-  send("workout", { id, title, status, location_id, started_at, finished_at, rating, notes });
+  const { id, title, status, source, location_id, started_at, finished_at, rating, notes } = w;
+  send("workout", {
+    id,
+    title,
+    status,
+    source,
+    location_id,
+    started_at,
+    finished_at,
+    rating,
+    notes,
+  });
 }
 
 /** A plan stays on the phone until it is started. */
@@ -293,6 +306,7 @@ export function planWorkout(source?: Source) {
     id: crypto.randomUUID(),
     title: source && !DAY_TITLE.test(source.title) ? source.title : `${weekday} workout`,
     status: "draft",
+    source: "manual",
     location_id: state.placeId,
     started_at: null,
     finished_at: null,
@@ -308,6 +322,29 @@ export function planWorkout(source?: Source) {
     });
   setLive({ workout, focus: null, drafts: {}, timer: null });
   void loadProgress();
+}
+
+/** Open a workout from the trainer as the plan. A plan that was open is replaced. */
+export function openProposal(proposal: Workout, asNew = false) {
+  if (state.workout?.id === proposal.id) return;
+  const workout: Workout = { ...proposal, location_id: proposal.location_id ?? state.placeId };
+  if (asNew) {
+    // The first one was started and thrown away, and its rows stay with it.
+    workout.id = crypto.randomUUID();
+    workout.exercises = workout.exercises.map((r) => ({
+      ...r,
+      id: crypto.randomUUID(),
+      workout_id: workout.id,
+    }));
+  }
+  setLive({ workout, focus: null, drafts: {}, timer: null });
+  if (workout.location_id && workout.location_id !== state.placeId) choosePlace(workout.location_id);
+}
+
+/** True when opening something else would throw away a plan the user made or changed. */
+export function hasOwnPlan(): boolean {
+  const { workout } = state;
+  return isPlan(workout) && workout!.source === "manual" && groups(workout!).length > 0;
 }
 
 export function beginWorkout() {
@@ -369,6 +406,11 @@ export async function discardWorkout() {
 }
 
 async function closeWorkout() {
+  const { workout, ended } = state;
+  if (workout && !isPlan(workout)) {
+    const how = workout.status === "finished" ? "finished" : "discarded";
+    set({ ended: { ...ended, [workout.id]: how } });
+  }
   setLive({ workout: null, focus: null, drafts: {}, timer: null });
   void keepScreenOn(false);
   const saved = flush().then(loadProgress);
@@ -386,21 +428,65 @@ export function currentStep(s: Pick<State, "workout" | "focus"> = state): Step |
 export function addToWorkout(exercise: Exercise) {
   const { workout } = state;
   if (!workout) return;
-  const position = Math.max(-1, ...workout.exercises.map((r) => r.position)) + 1;
-  const row = newRow(workout.id, exercise, position);
+  const row = newRow(workout.id, exercise, nextPosition(workout));
   sendRow(row);
   setLive({ workout: { ...workout, exercises: [...workout.exercises, row] } });
 }
 
+/** Do what the trainer suggested. Doing it twice changes nothing the second time. */
+export function applyChanges(card: ChangeCard) {
+  for (const change of card.changes) {
+    const { workout } = state;
+    if (workout?.id !== card.workout_id || workout.status !== "active") return;
+    if (change.action !== "add") {
+      // The user may have skipped or swapped it by hand in the meantime.
+      const old = workout.exercises.find((r) => r.id === change.row_id);
+      if (old?.status !== "planned") continue;
+    }
+    if (change.action === "skip") setStatus(change.row_id, "skipped");
+    else if (change.action === "adjust") editRow(change.row_id, change.patch);
+    else if (change.action === "swap") {
+      const exercise = state.exercises.get(change.row.exercise_id);
+      if (exercise) swapExercise(change.row_id, exercise, change.row);
+    } else if (!workout.exercises.some((r) => r.id === change.row.id)) {
+      const row = { ...change.row, position: nextPosition(workout) };
+      sendRow(row);
+      setLive({ workout: { ...workout, exercises: [...workout.exercises, row] } });
+    }
+  }
+}
+
+const nextPosition = (workout: Workout) =>
+  Math.max(-1, ...workout.exercises.map((r) => r.position)) + 1;
+
+/** What the trainer should know about this phone when it gets a message. */
+export async function chatSituation() {
+  // Sets that are still waiting would make the trainer talk about an old state.
+  if (pending()) await Promise.race([flush(), new Promise((done) => setTimeout(done, 2000))]);
+  const { workout, placeId } = state;
+  const plan = isPlan(workout) && {
+    title: workout!.title,
+    exercises: groups(workout!)
+      .flat()
+      .map(({ sets: _, ...row }) => row),
+  };
+  return {
+    place_id: workout?.location_id ?? placeId,
+    ...(plan && plan.exercises.length > 0 && { plan }),
+  };
+}
+
 /** Replace an exercise. What was already logged stays, the rest moves to the new one. */
-export function swapExercise(rowId: string, exercise: Exercise) {
+export function swapExercise(rowId: string, exercise: Exercise, given?: ExerciseRow) {
   const { workout } = state;
   const old = workout?.exercises.find((r) => r.id === rowId);
   if (!workout || !old) return;
   const before = state.exercises.get(old.exercise_id);
   const plan = before?.log_type === exercise.log_type ? old : defaultPlan(exercise);
-  const row = newRow(workout.id, exercise, old.position, plan, old.block);
-  row.target_sets = Math.max(1, old.target_sets - workingSets(old).length);
+  const row = given
+    ? { ...given, position: old.position, block: old.block }
+    : newRow(workout.id, exercise, old.position, plan, old.block);
+  if (!given) row.target_sets = Math.max(1, old.target_sets - workingSets(old).length);
   sendRow(row);
   const swapped: ExerciseRow = { ...old, status: "swapped", replaced_by: row.id };
   sendRow(swapped);
@@ -434,11 +520,15 @@ export function linkToPrevious(row: ExerciseRow, previous: ExerciseRow, linked: 
 
 /** What the screen shows for the next set, and what a timer logs when it ends. */
 export function draftFor(row: ExerciseRow, s: State = state): Draft {
+  return s.drafts[row.id] ?? plannedFor(row, s.workout?.location_id ?? null, s);
+}
+
+/** The values a set starts with, also for a workout that isn't open yet. */
+export function plannedFor(row: ExerciseRow, placeId: string | null, s: State = state): Draft {
   const exercise = s.exercises.get(row.exercise_id);
-  const place = s.places.find((p) => p.id === s.workout?.location_id);
-  const gear = place?.equipment.find((g) => g.name === exercise?.equipment);
-  const known = s.drafts[row.id];
-  if (known || !exercise) return known ?? { ...NOTHING, seconds: row.target_seconds };
+  if (!exercise) return { ...NOTHING, seconds: row.target_seconds };
+  const place = s.places.find((p) => p.id === placeId);
+  const gear = place?.equipment.find((g) => g.name === exercise.equipment);
   return prefill(row, exercise, s.progress[exercise.id], gear);
 }
 

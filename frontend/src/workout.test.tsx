@@ -112,7 +112,7 @@ function active() {
 async function plan(...names: string[]) {
   const view = render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Workout" }));
-  fireEvent.click(screen.getByText("Plan a workout"));
+  fireEvent.click(screen.getByText("Plan it yourself"));
   await screen.findByRole("radio", { name: "Gym", checked: true });
   fireEvent.click(screen.getByText("Add exercises"));
   for (const name of names) {

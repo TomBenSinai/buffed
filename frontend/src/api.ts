@@ -1,8 +1,65 @@
+import type { ExerciseRow, Plan, Workout } from "./training";
+
 export type ToolStatus = "running" | "ok" | "error";
 
 export type Block =
   | { type: "text"; text: string }
-  | { type: "tool"; id: string; name: string; status: ToolStatus };
+  | { type: "tool"; id: string; name: string; status: ToolStatus }
+  | { type: "card"; card: Card };
+
+export interface WorkoutCard {
+  kind: "workout";
+  id: string;
+  why: string | null;
+  minutes: number;
+  workout: Workout;
+  /** Filled in when the chat is loaded: what became of it, if it was started. */
+  workout_status: Workout["status"] | null;
+}
+
+/** `exercise_id` is the exercise the row has now. */
+type Target = { row_id: string; exercise_id: string };
+export type SuggestedChange =
+  | ({ action: "swap"; row: ExerciseRow } & Target)
+  | { action: "add"; row: ExerciseRow }
+  | ({ action: "skip" } & Target)
+  | ({ action: "adjust"; patch: Partial<Plan & { target_weight_kg: number }> } & Target);
+
+export interface ChangeCard {
+  kind: "change";
+  id: string;
+  workout_id: string;
+  why: string;
+  changes: SuggestedChange[];
+  state: "open" | "applied" | "dismissed";
+}
+
+export type NoteKind =
+  | "goal"
+  | "like"
+  | "dislike"
+  | "equipment"
+  | "schedule"
+  | "limitation"
+  | "other";
+
+export interface Note {
+  id: string;
+  kind: NoteKind;
+  text: string;
+  source: "stated" | "inferred";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryCard {
+  kind: "memory";
+  id: string;
+  action: "saved" | "changed" | "forgotten";
+  note: Note;
+}
+
+export type Card = WorkoutCard | ChangeCard | MemoryCard;
 
 export type ErrorCode = "signed_out" | "usage_limit" | "billing" | "unavailable" | "locked_down";
 
@@ -24,6 +81,7 @@ export interface Message {
 export type RunEvent =
   | { type: "text"; text: string; new_block?: boolean }
   | { type: "tool"; id: string; name?: string; status: ToolStatus }
+  | { type: "card"; card: Card }
   | { type: "notice"; code: "usage_warning" | "paid_usage"; resets_at: number | null }
   | { type: "end"; message: Message | null };
 
@@ -106,6 +164,7 @@ export function applyEvent(blocks: Block[], event: RunEvent): Block[] {
     }
     return [...blocks, { type: "tool", id: event.id, name: event.name ?? "", status: event.status }];
   }
+  if (event.type === "card") return [...blocks, { type: "card", card: event.card }];
   return blocks;
 }
 

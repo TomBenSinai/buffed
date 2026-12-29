@@ -13,6 +13,7 @@ from dataclasses import replace
 import pytest
 
 from buffed.config import scrub_claude_env
+from buffed.library import seed
 from buffed.trainer.claude import BLOCKED_TOOLS, ClaudeProvider
 from buffed.trainer.provider import TrainerError, TurnRequest
 
@@ -20,7 +21,20 @@ from .stub_api import StubAPI, text, tool_use
 
 pytestmark = pytest.mark.real_binary
 
-OUR_TOOLS = {"mcp__buffed__get_trainer_context"}
+OUR_TOOLS = {
+    f"mcp__buffed__{name}"
+    for name in (
+        "get_trainer_context",
+        "search_exercises",
+        "get_exercise_history",
+        "get_personal_records",
+        "propose_workout",
+        "update_active_workout",
+        "remember",
+        "update_memory",
+        "forget",
+    )
+}
 MODEL = "claude-opus-5-6"
 
 
@@ -67,6 +81,26 @@ async def test_our_tool_works_and_the_reply_streams(ask):
     assert [e["status"] for e in events if e["type"] == "tool"] == ["running", "ok"]
     context = json.loads(stub.tool_results[0]["content"][0]["text"])
     assert context["units"] == "kg" and context["recent_workouts"] == []
+
+
+async def test_a_proposed_workout_becomes_a_card(ask, sessions):
+    seed(sessions)
+    item = {"exercise_id": "Plank", "sets": 3, "seconds": 40, "rest_seconds": 20}
+    propose = "mcp__buffed__propose_workout"
+    steps = [
+        [tool_use(propose, {"title": "Core", "exercises": [{**item, "exercise_id": "Plonk"}]})],
+        [tool_use(propose, {"title": "Core", "exercises": [item]}, "toolu_stub2")],
+        [text("Enjoy")],
+    ]
+    events, error, stub, _ = await ask(steps)
+    assert error is None
+    # The unknown exercise was refused and shown to nobody, the corrected plan is a card.
+    assert "Plank" in json.dumps(stub.tool_results[0]["content"])
+    kinds = [(e["type"], e.get("status")) for e in events if e["type"] in ("tool", "card")]
+    running, card = ("tool", "running"), ("card", None)
+    assert kinds == [running, ("tool", "error"), running, card, ("tool", "ok")]
+    shown = next(e["card"] for e in events if e["type"] == "card")
+    assert shown["workout"]["exercises"][0]["target_seconds"] == 40
 
 
 async def test_a_new_chat_starts_with_the_trainer_context(ask):
@@ -205,7 +239,7 @@ async def test_a_chat_continues_and_survives_a_lost_session(ask):
     assert "first answer" in sent and "Earlier messages" not in sent
 
     assert sent.count("recent_workouts") == 1  # the context is only sent once per session
-    assert "Local time" in sent
+    assert sent.count("local_time") == 2
 
     provider.forget_session(session_id)
     events, error, stub, _ = await ask([[text("ok")]], "third", **follow_up)

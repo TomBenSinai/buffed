@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type ApiError } from "./api";
+import { api, type ApiError, type ClaudeStatus } from "./api";
 import { ExerciseInfo } from "./ExerciseInfo";
 import { BackIcon } from "./icons";
 import { flush } from "./outbox";
+import { Review } from "./Review";
 import { planWorkout, reopenWorkout, sendWorkout, useStore } from "./store";
 import {
   clock,
@@ -57,10 +58,12 @@ interface Props {
   openId: string | null;
   onOpen: (id: string | null) => void;
   onTrain: () => void;
+  status: ClaudeStatus | null;
+  onOpenChat: (id: string) => void;
 }
 
-export function HistoryPage({ openId, onOpen, onTrain }: Props) {
-  if (openId) return <WorkoutDetail id={openId} onBack={() => onOpen(null)} onTrain={onTrain} />;
+export function HistoryPage({ openId, onOpen, ...props }: Props) {
+  if (openId) return <WorkoutDetail id={openId} onBack={() => onOpen(null)} {...props} />;
   return <WorkoutList onOpen={onOpen} />;
 }
 
@@ -135,9 +138,13 @@ function recordText({ kind, value, previous }: BestSet): string {
   }
 }
 
-function WorkoutDetail(props: { id: string; onBack: () => void; onTrain: () => void }) {
-  const { id, onBack, onTrain } = props;
-  const { exercises, workout: live, places, waiting } = useStore();
+interface DetailProps extends Omit<Props, "openId" | "onOpen"> {
+  id: string;
+  onBack: () => void;
+}
+
+function WorkoutDetail({ id, onBack, onTrain, status, onOpenChat }: DetailProps) {
+  const { exercises, workout: live, places, waiting, ended } = useStore();
   const synced = waiting === 0;
   const [workout, setWorkout] = useState<Detail | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -179,6 +186,15 @@ function WorkoutDetail(props: { id: string; onBack: () => void; onTrain: () => v
               {workout.rating && `. You gave it ${workout.rating} out of 5`}
             </p>
             {workout.notes && <p>{workout.notes}</p>}
+            {workout.status === "finished" && done.length > 0 && (
+              <Review
+                workout={workout}
+                auto={ended[id] === "finished"}
+                status={status}
+                onReply={() => onOpenChat(id)}
+                onTrain={onTrain}
+              />
+            )}
             {done.map((row) => {
               const exercise = exercises.get(row.exercise_id);
               return (

@@ -16,6 +16,6 @@ Rest and time
 - Warm up with 1-3 lighter sets of the first heavy exercise. Skip general warm-ups and stretching when time is short, unless mobility is a goal.
 
 Every plan
-- Give each exercise its sets, reps, weight, effort and rest. Those are what plans written by an AI most often leave out. With no history, say how to find the weight: one that leaves 2-3 reps at the end of the set.
+- Decide sets, reps, effort and rest for every exercise. Those are what plans written by an AI most often leave out. With no history, the right weight is one that leaves 2-3 reps at the end of the set.
 - Progress it: add reps until every set reaches the top of the range, then add the smallest weight step.
 - Don't be timid with a healthy person. Too easy is also a mistake.

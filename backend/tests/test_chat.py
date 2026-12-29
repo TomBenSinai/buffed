@@ -33,7 +33,8 @@ def test_a_reply_streams_and_is_saved(client, send, finished):
 
     assert [n for n, _ in events] == list(range(1, len(events) + 1))
     types = [e["type"] for _, e in events]
-    assert types[:2] == ["tool", "tool"] and types.count("text") > 5 and types[-1] == "end"
+    assert types[:3] == ["tool", "card", "tool"] and types.count("text") > 3
+    assert types[-1] == "end"
 
     blocks = []
     for _, event in events[:-1]:
@@ -45,7 +46,7 @@ def test_a_reply_streams_and_is_saved(client, send, finished):
     assert chat["title"] == "45 minutes, push day"
     assert [m["role"] for m in chat["messages"]] == ["user", "trainer"]
     assert chat["messages"][1] == final and final["status"] == "complete"
-    assert "push day" in text_of(final)
+    assert "shoulder" in text_of(final)
 
 
 def test_a_phone_that_reconnects_gets_only_what_it_missed(client, send):
@@ -96,7 +97,7 @@ def test_stop_keeps_the_partial_reply(client, send, provider, finished):
     timer.join()
     message = events[-1][1]["message"]
     assert message["status"] == "stopped" and message["error"] is None
-    assert text_of(message) and "Plank" not in text_of(message)
+    assert text_of(message) and "save a note" not in text_of(message)
     assert send("carry on", chat_id)[1].status_code == 202
 
 

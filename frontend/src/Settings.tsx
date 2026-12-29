@@ -1,4 +1,5 @@
 import { PlacesSection } from "./Places";
+import { MemorySection } from "./Memory";
 import { useEffect, useState } from "react";
 import { api, type ApiError, type ClaudeStatus, formatReset, type Settings } from "./api";
 
@@ -114,6 +115,7 @@ export function SettingsPage({ status, onRefresh, onSignedOut }: Props) {
         </div>
         <p className="aside">Used from your next message. Smaller models use less of your limit.</p>
       </section>
+      <MemorySection />
       <PlacesSection />
       <section>
         <h2>This device</h2>

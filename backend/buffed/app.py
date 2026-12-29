@@ -3,7 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -14,11 +14,13 @@ from sqlalchemy import select
 
 from . import auth
 from .config import MODELS, Config, load_config
-from .db import Chat, ChatMessage, get_setting, open_database, set_setting
+from .db import Chat, ChatMessage, Workout, get_setting, open_database, set_setting
 from .deps import Db
 from .library import seed
+from .memory import router as memory_router
 from .runs import Busy, RunManager, message_dict
-from .trainer.provider import TrainerProvider
+from .sync import ExerciseRow
+from .trainer.provider import Situation, TrainerProvider
 from .workout_api import router as workout_router
 
 COOKIE = "buffed_session"
@@ -38,9 +40,21 @@ class LoginBody(BaseModel):
     password: str = Field(max_length=1000)
 
 
+class PlanBody(BaseModel):
+    title: str = Field(max_length=80)
+    exercises: list[ExerciseRow] = Field(max_length=40)
+
+
 class MessageBody(BaseModel):
     id: UUID
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    place_id: UUID | None = None
+    plan: PlanBody | None = None
+    """The plan that is open on the phone, if any. It isn't on the server until it starts."""
+
+
+class CardBody(BaseModel):
+    state: Literal["applied", "dismissed"]
 
 
 class SettingsBody(BaseModel):
@@ -129,9 +143,33 @@ def read_chat(chat_id: UUID, request: Request, db: Db) -> dict:
     return {
         "id": chat.id,
         "title": chat.title,
-        "messages": [message_dict(m) for m in messages],
+        "messages": _with_workout_status(db, [message_dict(m) for m in messages]),
         "run_id": run.id if run else None,
     }
+
+
+def _with_workout_status(db: Db, messages: list[dict]) -> list[dict]:
+    """Say of each proposed workout whether it was started, so it isn't started twice."""
+    cards = [
+        block["card"]
+        for message in messages
+        for block in message["blocks"]
+        if block["type"] == "card" and block["card"]["kind"] == "workout"
+    ]
+    query = select(Workout.id, Workout.status).where(
+        Workout.id.in_([card["workout"]["id"] for card in cards])
+    )
+    known = {id: status for id, status in db.execute(query)}
+    for card in cards:
+        card["workout_status"] = known.get(card["workout"]["id"])
+    return messages
+
+
+@private.put("/chats/{chat_id}/cards/{card_id}")
+def settle_card(chat_id: UUID, card_id: UUID, body: CardBody, request: Request) -> dict:
+    if not request.app.state.runs.settle_change(str(chat_id), str(card_id), body.state):
+        raise HTTPException(404, "This suggestion doesn't exist.")
+    return {"ok": True}
 
 
 @private.delete("/chats/{chat_id}")
@@ -154,8 +192,13 @@ async def delete_chat(chat_id: UUID, request: Request, db: Db) -> dict:
 async def send_message(chat_id: UUID, body: MessageBody, request: Request, db: Db) -> dict:
     state = request.app.state
     model = get_setting(db, "model") or state.config.default_model
+    situation = Situation(
+        place_id=str(body.place_id) if body.place_id else None,
+        plan=dict(body.plan) if body.plan else None,
+        review_id=str(chat_id),  # the chat about a workout has the id of that workout
+    )
     try:
-        run, reply_id = state.runs.start(str(chat_id), str(body.id), body.text, model)
+        run, reply_id = state.runs.start(str(chat_id), str(body.id), body.text, model, situation)
     except Busy as busy:
         raise HTTPException(409, str(busy)) from None
     return {"run_id": run.id if run else None, "reply_id": reply_id}
@@ -208,6 +251,7 @@ def write_settings(body: SettingsBody, request: Request, db: Db) -> dict:
 
 
 private.include_router(workout_router)
+private.include_router(memory_router)
 
 
 def create_app(config: Config | None = None, provider: TrainerProvider | None = None) -> FastAPI:

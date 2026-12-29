@@ -117,6 +117,11 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
     setListOpen(false);
   };
 
+  const train = useCallback(() => {
+    setWorkoutId(null);
+    setTab("workout");
+  }, []);
+
   return (
     <div className="app">
       {/* Stays loaded, so a draft or a reply survives a look at another tab. */}
@@ -137,12 +142,14 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
           status={status}
           onActivity={onActivity}
           onOpenSettings={() => setTab("settings")}
+          onTrain={train}
         />
       </div>
       {tab !== "trainer" && (
         <div className="tab-page">
           {tab === "workout" && (
             <WorkoutPage
+              onAskTrainer={() => setTab("trainer")}
               onFinished={(id) => {
                 setWorkoutId(id);
                 setTab("history");
@@ -153,9 +160,11 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
             <HistoryPage
               openId={workoutId}
               onOpen={setWorkoutId}
-              onTrain={() => {
-                setWorkoutId(null);
-                setTab("workout");
+              onTrain={train}
+              status={status}
+              onOpenChat={(id) => {
+                open({ id, isNew: false });
+                setTab("trainer");
               }}
             />
           )}

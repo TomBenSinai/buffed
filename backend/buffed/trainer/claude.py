@@ -35,17 +35,11 @@ from claude_agent_sdk import (
 )
 
 from ..config import Config
-from ..db import SessionFactory
+from ..db import SessionFactory, trainer_sessions
+from .context import right_now, trainer_context
 from .prompt import SYSTEM_PROMPT
 from .provider import Event, TrainerError, TrainerStatus, TurnRequest
-from .tools import (
-    SERVER_NAME,
-    build_tools,
-    full_name,
-    local_time,
-    short_name,
-    trainer_context,
-)
+from .tools import SERVER_NAME, build_tools, full_name, short_name
 
 log = logging.getLogger("buffed.claude")
 
@@ -83,7 +77,7 @@ UNAVAILABLE = "Claude isn't available right now. Try again in a moment."
 class ClaudeProvider:
     def __init__(self, config: Config, sessions: SessionFactory):
         self.config = config
-        self.sessions = sessions
+        self.sessions = trainer_sessions(sessions)
         self._status: TrainerStatus | None = None
         self._status_at = 0.0
         self._limit_resets_at: int | None = None
@@ -173,7 +167,7 @@ class ClaudeProvider:
         emit: Callable[[Event], None],
     ) -> None:
         stderr: deque[str] = deque(maxlen=20)
-        options = self.options(request.model, session_id, stderr.append)
+        options = self.options(request, session_id, stderr.append, emit)
         turn = _Turn(emit, set(options.allowed_tools), self.config.auth_mode)
         try:
             async with ClaudeSDKClient(options) as client:
@@ -201,18 +195,26 @@ class ClaudeProvider:
         result instead of streaming it (anthropics/claude-code#96439).
         """
         if session_id:
-            context, text = f"Local time: {local_time()}", request.prompt
+            context, text = right_now(self.sessions, request.situation), request.prompt
         else:
-            context = json.dumps(trainer_context(self.sessions), ensure_ascii=False)
+            context = trainer_context(self.sessions, request.situation)
             text = _with_history(request)
-        # Only the app may write this tag.
-        text = re.sub(r"<(/?)app_context", r"<\1 app_context", text, flags=re.IGNORECASE)
-        return f"<app_context>{context}</app_context>\n\n{text}"
+
+        # Only the app may write this tag, also not through a note or a workout title.
+        def harmless(value: str) -> str:
+            return re.sub(r"<(/?)app_context", r"<\1 app_context", value, flags=re.IGNORECASE)
+
+        data = harmless(json.dumps(context, ensure_ascii=False))
+        return f"<app_context>{data}</app_context>\n\n{harmless(text)}"
 
     def options(
-        self, model: str, session_id: str | None, stderr: Callable[[str], None]
+        self,
+        request: TurnRequest,
+        session_id: str | None,
+        stderr: Callable[[str], None],
+        emit: Callable[[Event], None],
     ) -> ClaudeAgentOptions:
-        tools = build_tools(self.sessions)
+        tools = build_tools(self.sessions, emit, request.situation)
         allowed = [full_name(t.name) for t in tools]
         self.config.workspace_dir.mkdir(parents=True, exist_ok=True)
 
@@ -233,7 +235,7 @@ class ClaudeProvider:
             cwd=self.config.workspace_dir,
             env=self._claude_env(),
             client_app="buffed",
-            model=model,
+            model=request.model,
             effort="medium",
             max_turns=12,
             resume=session_id,
@@ -301,6 +303,7 @@ class _Turn:
         self.auth_mode = auth_mode
         self.error: TrainerError | None = None
         self.finished = False
+        self._announced: set[str] = set()
         self._streamed: set[str] = set()
         self._current: str | None = None
         self._resets_at: int | None = None
@@ -352,6 +355,8 @@ class _Turn:
             if block["type"] == "text" and self._current:
                 # Separate this paragraph from text that came before a tool call.
                 self.emit({"type": "text", "text": "", "new_block": True})
+            elif block["type"] == "tool_use":
+                self._announce(block["id"], block["name"])
         elif event["type"] == "content_block_delta":
             delta = event["delta"]
             if delta["type"] == "text_delta":
@@ -362,10 +367,16 @@ class _Turn:
     def _assistant(self, message_id: str | None, content: list[Any]) -> None:
         for block in content:
             if isinstance(block, ToolUseBlock):
-                name = short_name(block.name)
-                self.emit({"type": "tool", "id": block.id, "name": name, "status": "running"})
+                self._announce(block.id, block.name)
             elif isinstance(block, TextBlock) and message_id not in self._streamed:
                 self.emit({"type": "text", "text": block.text, "new_block": True})
+
+    def _announce(self, id: str, name: str) -> None:
+        """Say what is happening as soon as Claude starts writing the call: a plan takes a while."""
+        if id not in self._announced:
+            self._announced.add(id)
+            event = {"type": "tool", "id": id, "name": short_name(name), "status": "running"}
+            self.emit(event)
 
     def _rate_limit(self, info: Any) -> None:
         if info.status == "rejected":

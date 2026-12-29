@@ -34,9 +34,10 @@ interface Props {
   status: ClaudeStatus | null;
   onActivity: () => void;
   onOpenSettings: () => void;
+  onTrain: () => void;
 }
 
-export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings }: Props) {
+export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings, onTrain }: Props) {
   const chat = useChat(chatId, isNew, onActivity);
   const [draft, setDraft] = useState("");
   const list = useRef<HTMLDivElement>(null);
@@ -83,6 +84,10 @@ export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings }: P
     setDraft("");
   };
 
+  const newestWorkout =
+    chat.messages
+      .flatMap((m) => m.blocks.flatMap((b) => (b.type === "card" ? [b.card] : [])))
+      .findLast((card) => card.kind === "workout")?.id ?? null;
   const lastIndex = chat.messages.length - 1;
   const retryFor = (index: number) => {
     const message = chat.messages[index];
@@ -122,7 +127,14 @@ export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings }: P
           </div>
         )}
         {chat.messages.map((message, i) => (
-          <MessageView key={message.id} message={message} onRetry={retryFor(i)} />
+          <MessageView
+            key={message.id}
+            message={message}
+            newestWorkout={newestWorkout}
+            onRetry={retryFor(i)}
+            onTrain={onTrain}
+            onSettle={chat.settle}
+          />
         ))}
       </div>
       {chat.notice && (

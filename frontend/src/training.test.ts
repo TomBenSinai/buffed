@@ -55,6 +55,7 @@ const workout = (...exercises: ExerciseRow[]): Workout => ({
   id: "w",
   title: "Push",
   status: "active",
+  source: "manual",
   location_id: null,
   started_at: "2026-12-30T10:00:00Z",
   finished_at: null,
@@ -91,6 +92,9 @@ test("an exercise you picked early is finished before going back", () => {
 test("the time left counts work, rest and setup", () => {
   const timed = row("a", 0, { target_sets: 3, target_seconds: 40, rest_seconds: 20 });
   expect(secondsLeft(workout(timed))).toBe(3 * 60 + 60);
+  const inTurn = { block: 1, target_sets: 4, target_seconds: 30, rest_seconds: 15 };
+  const circuit = workout(row("a", 0, inTurn), row("b", 1, inTurn), row("c", 2, inTurn));
+  expect(secondsLeft(circuit)).toBe(3 * 4 * 45 + 60 + 15 + 15);
 });
 
 test("weights are filled in from today, then the plan, then the suggestion", () => {

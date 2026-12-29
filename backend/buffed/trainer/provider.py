@@ -17,8 +17,20 @@ Event = dict[str, Any]
 {"type": "session", "session_id": str}
 {"type": "text", "text": str}                                   a piece of the reply
 {"type": "tool", "id": str, "name": str, "status": "running" | "ok" | "error"}
+{"type": "card", "card": dict}      something to show and tap: see plans.py for the kinds
 {"type": "notice", "code": "usage_warning" | "paid_usage", "resets_at": int | None}
 """
+
+
+@dataclass
+class Situation:
+    """What is open on the phone right now."""
+
+    place_id: str | None = None
+    plan: dict[str, Any] | None = None
+    """A plan that isn't started yet. It only exists on the phone, so the phone sends it along."""
+    review_id: str | None = None
+    """The finished workout this message is about."""
 
 
 @dataclass
@@ -28,6 +40,7 @@ class TurnRequest:
     session_id: str | None = None
     history: list[tuple[str, str]] = field(default_factory=list)
     """(role, text) of earlier messages, used only if the session is gone."""
+    situation: Situation = field(default_factory=Situation)
     stop: asyncio.Event = field(default_factory=asyncio.Event)
 
 

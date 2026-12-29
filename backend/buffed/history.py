@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as Db
@@ -183,3 +183,63 @@ def workout_records(db: Db, workout: Workout) -> dict[str, list[dict]]:
         if records := new_records(sets, before):
             result[exercise_id] = [asdict(r) for r in records]
     return result
+
+
+def weekly_sets(db: Db, days: int = 7) -> dict[str, float]:
+    """Working sets per muscle. A muscle that only helps counts for half a set."""
+    since = now() - timedelta(days=days)
+    totals: dict[str, float] = defaultdict(float)
+    query = (
+        select(WorkoutExercise)
+        .join(Workout)
+        .where(Workout.status == "finished", Workout.started_at >= since)
+    )
+    for row in db.scalars(query):
+        done = len(working_sets(row))
+        for muscle in row.exercise.primary_muscles:
+            totals[muscle] += done
+        for muscle in row.exercise.secondary_muscles:
+            totals[muscle] += done / 2
+    return {m: n for m, n in sorted(totals.items(), key=lambda x: -x[1]) if n}
+
+
+def behavior(db: Db, workouts: int = 20) -> dict[str, dict[str, str]]:
+    """What the user does, next to what they say: skips, swaps, likes and dislikes."""
+    seen: dict[str, dict] = {}
+    names: dict[str, str] = {}
+    recent = finished_workouts(db, limit=workouts)
+    for workout in recent:
+        by_id = {row.id: row for row in workout.exercises}
+        for row in workout.exercises:
+            if row.status == "removed":
+                continue
+            names[row.exercise_id] = row.exercise.name
+            entry = seen.setdefault(
+                row.exercise_id, {"planned": 0, "skipped": 0, "swapped": [], "rating": 0}
+            )
+            entry["planned"] += 1
+            if row.status == "skipped":
+                entry["skipped"] += 1
+            if row.status == "swapped":
+                other = by_id.get(row.replaced_by or "")
+                entry["swapped"].append(other.exercise.name if other else "something else")
+            entry["rating"] += row.rating or 0
+    found: dict[str, dict[str, str]] = {"skips": {}, "swaps": {}, "likes": {}, "dislikes": {}}
+    for id, entry in seen.items():
+        name, planned = names[id], entry["planned"]
+        if entry["skipped"] >= 2:
+            found["skips"][name] = f"{entry['skipped']} of {planned} times"
+        if swapped := entry["swapped"]:
+            found["swaps"][name] = f"{len(swapped)} of {planned} times, last for {swapped[0]}"
+        if entry["rating"]:
+            key = "likes" if entry["rating"] > 0 else "dislikes"
+            found[key][name] = f"{abs(entry['rating'])} times"
+    return {k: v for k, v in found.items() if v}
+
+
+def personal_records(db: Db, exercise_id: str | None = None) -> dict[str, dict]:
+    """The best results per exercise, most recently trained first."""
+    return {
+        id: {k: v for k, v in asdict(bests([x for _, s in done for x in s.sets])).items() if v}
+        for id, done in _sessions(db, exercise_id).items()
+    }

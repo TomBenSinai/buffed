@@ -14,7 +14,15 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
-from .db import Exercise, Location, SetLog, Workout, WorkoutExercise, now
+from .db import (
+    Exercise,
+    Location,
+    SetLog,
+    Workout,
+    WorkoutExercise,
+    lock_for_writing,
+    now,
+)
 
 log = logging.getLogger("buffed.sync")
 
@@ -34,6 +42,7 @@ class Row(BaseModel):
 class WorkoutRow(Row):
     title: str = Field(min_length=1, max_length=80)
     status: Literal["draft", "active", "finished", "discarded"]
+    source: Literal["manual", "trainer", "import"] = "manual"
     location_id: UUID | None = None
     started_at: AwareDatetime | None = None
     finished_at: AwareDatetime | None = None
@@ -102,6 +111,7 @@ def apply_changes(db: Session, changes: list[Any]) -> list[dict[str, Any]]:
     listed here and tells the user.
     """
     rejected = []
+    lock_for_writing(db)
     for index, raw in enumerate(changes):
         try:
             with db.begin_nested():

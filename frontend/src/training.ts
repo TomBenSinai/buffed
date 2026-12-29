@@ -70,6 +70,7 @@ export interface Workout {
   id: string;
   title: string;
   status: "draft" | "active" | "finished" | "discarded";
+  source: "manual" | "trainer" | "import";
   location_id: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -201,6 +202,7 @@ export const isTimed = (row: ExerciseRow) => row.target_seconds !== null;
 
 const SECONDS_PER_REP = 4;
 const SETUP_SECONDS = 60;
+const SETUP_IN_TURN_SECONDS = 15;
 
 /** A rough guess of the time left: work, rests and walking to the next exercise. */
 export function secondsLeft(workout: Workout): number {
@@ -211,7 +213,9 @@ export function secondsLeft(workout: Workout): number {
       const reps = ((row.rep_min ?? 10) + (row.rep_max ?? row.rep_min ?? 10)) / 2;
       total += (row.target_seconds ?? reps * SECONDS_PER_REP) + row.rest_seconds;
     }
-    total += new Set(todo.map((s) => s.row.id)).size * SETUP_SECONDS;
+    // Exercises done in turn are set up together.
+    const count = new Set(todo.map((s) => s.row.id)).size;
+    if (count) total += SETUP_SECONDS + (count - 1) * SETUP_IN_TURN_SECONDS;
   }
   return total;
 }

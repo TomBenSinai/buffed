@@ -15,8 +15,8 @@ Buffed is being built in stages.
 |---|---|---|
 | 1 | Trainer chat, app login, Claude sign-in and status | Working |
 | 2 | Exercise library, workout logging, timers, history | Working |
-| 3 | Workout cards, live changes, memory, reviews | Next |
-| 4 | Offline logging, charts, export, scheduled backups | Planned |
+| 3 | Workout cards, live changes, memory, reviews | Working |
+| 4 | Opening the app offline, charts, export, scheduled backups | Next |
 
 ## What you need
 
@@ -71,7 +71,18 @@ remembers the address. It only stays off if you stop it yourself with `docker co
 - **Places.** Buffed starts with a Gym that has everything and a Home with bodyweight only. Set what
   each has, and which weights, in Settings. You only see exercises you can do there, and weights go
   up in steps you can load.
-- **Plan first, then train.** Pick exercises and set weights, order and rest, or start from an earlier
+- **Ask for a workout.** Say how much time you have, what you want and how you feel. The trainer looks
+  at your history and answers with a card. Tap Start, tap Edit, or say what to change ("swap the
+  bench"). Nothing is saved until you start.
+- **Change it while you train.** Tell the trainer "the bar is taken" and it suggests a change to the
+  running workout. It waits for your OK. Your logged sets always stay.
+- **Get a review.** Finishing a workout asks the trainer for a short review, which stays with the
+  workout in History. Reply to talk about it.
+- **Memory.** The trainer keeps short notes about your goals, likes, dislikes, equipment, schedule and
+  limitations, so a new chat knows you as well as an old one. It also looks at what you skip, swap or
+  rate badly. See, change or delete the notes in Settings, where each says whether you said it or
+  Claude guessed it.
+- **Or plan it yourself.** Pick exercises and set weights, order and rest, or start from an earlier
   workout. After Start you only see what to do now. Exercises can be done in turn, which gives you
   supersets, circuits and intervals.
 - **Timers.** Rest starts when you log a set. Timed sets count down, log themselves and move on to
@@ -159,7 +170,14 @@ Claude Code is normally a coding agent. Here it is only a trainer:
 - It is told to only help with training, and answers and messages have a length limit. That keeps it
   on topic in practice, but an instruction to a language model is never a guarantee. To see how it
   does with your model, run [check_scope.py](backend/scripts/check_scope.py). This uses your
-  subscription: `docker compose exec -T app python - < backend/scripts/check_scope.py`
+  subscription: `docker compose exec -T app python - < backend/scripts/check_scope.py`.
+  [check_trainer.py](backend/scripts/check_trainer.py) does the same for plans, changes, reviews and
+  memory. Both use made-up data, not yours.
+- Its tools can't change a workout. They only show a card, and your tap does the rest. The database
+  itself refuses anything from these tools except changes to memory notes, so your history can't be
+  deleted by the trainer.
+- Proposed workouts are checked in code: unknown exercises, equipment you don't have and plans that
+  take too long are refused.
 - The container isn't root, has no extra privileges and has a read-only system.
 
 [test_real_binary.py](backend/tests/test_real_binary.py) proves this with the real Claude Code

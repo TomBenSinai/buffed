@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -6,6 +8,7 @@ import pytest
 
 from buffed.db import Exercise, SetLog, Workout, set_setting
 from buffed.library import seed
+from buffed.sync import apply_changes
 from buffed.trainer.tools import trainer_context
 
 BENCH = "Barbell_Bench_Press_-_Medium_Grip"
@@ -247,3 +250,28 @@ def test_the_trainer_sees_recent_workouts(sessions, train):
     assert workout["exercises"] == {"Barbell Bench Press - Medium Grip": "60 kg x10, 60 kg x9"}
     assert set(context["places"]) == {"Gym", "Home"}
     json.dumps(context)
+
+
+def test_saving_waits_for_another_save_instead_of_failing(sessions, places):
+    """Answering a card and syncing the swap it makes happen at the same moment."""
+    workout = {"type": "workout", "row": workout_row()}
+    with sessions() as first, sessions() as second:
+        assert apply_changes(first, [workout]) == []
+        set_setting(first, "model", "claude-a")
+        first.flush()  # now holds the write lock
+        threading.Timer(0.3, first.commit).start()
+        change = workout | {"row": workout["row"] | {"title": "Push again"}}
+        assert apply_changes(second, [change]) == []
+        assert second.get(Workout, workout["row"]["id"]).title == "Push again"
+
+
+def test_the_chat_about_a_workout_gets_that_workout(client, train, provider):
+    workout_id = train(0, [(60, 10)])
+    body = {"id": new(), "text": "Review my workout: Push"}
+    assert client.post(f"/api/chats/{workout_id}/messages", json=body).status_code == 202
+    for _ in range(100):
+        messages = client.get(f"/api/chats/{workout_id}").json()["messages"]
+        if messages[-1]["status"] == "complete":
+            break
+        time.sleep(0.02)
+    assert "1 sets done" in messages[-1]["blocks"][0]["text"]

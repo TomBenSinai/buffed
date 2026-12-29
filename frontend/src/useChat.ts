@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { chatSituation } from "./store";
 import {
   api,
   ApiError,
@@ -20,6 +21,7 @@ export function useChat(chatId: string, isNew: boolean, onActivity: () => void) 
   const [runId, setRunId] = useState<string | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [problem, setProblem] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const source = useRef<EventSource | null>(null);
   const exists = useRef(!isNew);
@@ -46,6 +48,7 @@ export function useChat(chatId: string, isNew: boolean, onActivity: () => void) 
       busy.current = chat.run_id !== null;
       if (chat.run_id) connect(chat.run_id);
     } catch (error) {
+      if ((error as ApiError).status === 404) setMissing(true);
       setProblem((error as ApiError).message);
     } finally {
       setLoading(false);
@@ -117,7 +120,7 @@ export function useChat(chatId: string, isNew: boolean, onActivity: () => void) 
         const sent = await api<{ run_id: string | null; reply_id: string }>(
           "POST",
           `/chats/${chatId}/messages`,
-          { id, text },
+          { id, text, ...(await chatSituation()) },
         );
         exists.current = true;
         onActivity();
@@ -137,6 +140,25 @@ export function useChat(chatId: string, isNew: boolean, onActivity: () => void) 
     [chatId, connect, onActivity, reload],
   );
 
+  /** Remember what the user answered to a suggestion, so it isn't asked again. */
+  const settle = useCallback(
+    async (cardId: string, answer: "applied" | "dismissed") => {
+      setMessages((all) =>
+        all.map((m) => ({
+          ...m,
+          blocks: m.blocks.map((b) =>
+            b.type === "card" && b.card.kind === "change" && b.card.id === cardId
+              ? { ...b, card: { ...b.card, state: answer } }
+              : b,
+          ),
+        })),
+      );
+      // Without a connection it is asked again later, and a second OK changes nothing.
+      await api("PUT", `/chats/${chatId}/cards/${cardId}`, { state: answer }).catch(() => {});
+    },
+    [chatId],
+  );
+
   const stop = useCallback(async () => {
     if (!runId) return;
     try {
@@ -146,5 +168,5 @@ export function useChat(chatId: string, isNew: boolean, onActivity: () => void) 
     }
   }, [runId]);
 
-  return { messages, loading, problem, notice, running: runId !== null, send, stop };
+  return { messages, loading, missing, problem, notice, running: runId !== null, send, settle, stop };
 }

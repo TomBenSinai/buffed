@@ -33,6 +33,11 @@ from .conftest import PASSWORD
         ("POST", "/api/locations"),
         ("PUT", "/api/locations/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
         ("DELETE", "/api/locations/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
+        ("PUT", "/api/chats/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11/cards/x"),
+        ("GET", "/api/memory"),
+        ("POST", "/api/memory"),
+        ("PUT", "/api/memory/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
+        ("DELETE", "/api/memory/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
         ("GET", "/api/progress"),
         ("POST", "/api/sync"),
         ("GET", "/api/workouts"),
@@ -56,7 +61,7 @@ def test_the_list_of_public_routes_is_exact(anonymous):
 
     assert {r.path for r in routes(public)} == {"/api/health", "/api/me", "/api/login"}
     guarded = {(m, r.path) for r in routes(private) for m in r.methods}
-    assert len(guarded) == 23, "Add the new route to the list above, then change this number"
+    assert len(guarded) == 28, "Add the new route to the list above, then change this number"
 
 
 def test_login_and_logout(anonymous, sessions):
