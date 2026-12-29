@@ -14,8 +14,8 @@ Buffed is being built in stages.
 | Stage | What it adds | |
 |---|---|---|
 | 1 | Trainer chat, app login, Claude sign-in and status | Working |
-| 2 | Exercise library, workout logging, rest timer | Next |
-| 3 | Workout cards, live changes, memory, reviews | Planned |
+| 2 | Exercise library, workout logging, timers, history | Working |
+| 3 | Workout cards, live changes, memory, reviews | Next |
 | 4 | Offline logging, charts, export, scheduled backups | Planned |
 
 ## What you need
@@ -63,6 +63,26 @@ Buffed is being built in stages.
    *Add to Home Screen*. The installed app asks for the app password once more, because iOS keeps
    its data separate from Safari.
 
+After this it keeps running. Docker starts it again after a crash or a server reboot, and Tailscale
+remembers the address. It only stays off if you stop it yourself with `docker compose stop`.
+
+## Training with it
+
+- **Places.** Buffed starts with a Gym that has everything and a Home with bodyweight only. Set what
+  each has, and which weights, in Settings. You only see exercises you can do there, and weights go
+  up in steps you can load.
+- **Plan first, then train.** Pick exercises and set weights, order and rest, or start from an earlier
+  workout. After Start you only see what to do now. Exercises can be done in turn, which gives you
+  supersets, circuits and intervals.
+- **Timers.** Rest starts when you log a set. Timed sets count down, log themselves and move on to
+  the next one after the rest. The screen stays on, and beeps mark the last three seconds.
+- **Next weight.** Buffed suggests it with double progression: first more reps, then more weight. It
+  starts lighter after a long break. The maths is in [training.py](backend/buffed/training.py).
+- **Bad reception.** Every set is saved on the phone first and sent when there is a connection, so
+  sets don't get lost or doubled. Opening the app without a connection comes in stage 4.
+
+The trainer follows [training rules](docs/training-rules.md) taken from published research.
+
 ## Claude sign-in
 
 ```sh
@@ -103,7 +123,7 @@ Database changes are applied at startup, so make a backup first. The Claude Code
 
 ## Backup and restore
 
-A backup is one file with your chats and settings. It doesn't contain your Claude login, so you sign
+A backup is one file with your workouts, chats and settings. It doesn't contain your Claude login, so you sign
 in again after moving to a new server.
 
 ```sh
@@ -136,6 +156,10 @@ Claude Code is normally a coding agent. Here it is only a trainer:
   [tools.py](backend/buffed/trainer/tools.py) exist.
 - Settings files, plugins, skills, slash commands and your claude.ai connectors aren't loaded.
 - A second check refuses any other tool call, and a reply stops if an unexpected tool shows up.
+- It is told to only help with training, and answers and messages have a length limit. That keeps it
+  on topic in practice, but an instruction to a language model is never a guarantee. To see how it
+  does with your model, run [check_scope.py](backend/scripts/check_scope.py). This uses your
+  subscription: `docker compose exec -T app python - < backend/scripts/check_scope.py`
 - The container isn't root, has no extra privileges and has a read-only system.
 
 [test_real_binary.py](backend/tests/test_real_binary.py) proves this with the real Claude Code
@@ -163,4 +187,5 @@ project's license.
 ## License
 
 [MIT](LICENSE). Claude Code and the font Barlow Condensed (SIL Open Font License) have their own
-licenses.
+licenses. The exercises come from [free-exercise-db](backend/buffed/data/README.md), which is in the
+public domain (Unlicense).

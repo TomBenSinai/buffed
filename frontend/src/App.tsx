@@ -1,10 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api, type ApiError, type ClaudeStatus, whenSignedOut } from "./api";
 import { Chats } from "./Chats";
-import { ChatsIcon, CloseIcon, NewIcon, SettingsIcon } from "./icons";
+import { HistoryPage } from "./History";
+import {
+  ChatsIcon,
+  HistoryIcon,
+  NewIcon,
+  SettingsIcon,
+  TrainerIcon,
+  WorkoutIcon,
+} from "./icons";
 import { Login } from "./Login";
 import { SettingsPage } from "./Settings";
+import { getState, start, useStore } from "./store";
 import { Trainer } from "./Trainer";
+import { clock } from "./training";
+import { useNow } from "./ui";
+import { WorkoutPage } from "./Workout";
 
 const LAST_CHAT = "buffed.lastChat";
 const REOPEN_WITHIN_MS = 3 * 60 * 60 * 1000;
@@ -61,11 +73,28 @@ export function App() {
   return <Shell onSignedOut={() => setMe({ ...me, signed_in: false })} />;
 }
 
+type Tab = "trainer" | "workout" | "history" | "settings";
+
+const TABS: { id: Tab; name: string; Icon: () => ReactNode }[] = [
+  { id: "trainer", name: "Trainer", Icon: TrainerIcon },
+  { id: "workout", name: "Workout", Icon: WorkoutIcon },
+  { id: "history", name: "History", Icon: HistoryIcon },
+  { id: "settings", name: "Settings", Icon: SettingsIcon },
+];
+
 function Shell({ onSignedOut }: { onSignedOut: () => void }) {
   const [chat, setChat] = useState<OpenChat>(lastChat);
-  const [page, setPage] = useState<"trainer" | "settings">("trainer");
+  const [tab, setTab] = useState<Tab>("trainer");
   const [listOpen, setListOpen] = useState(false);
+  const [workoutId, setWorkoutId] = useState<string | null>(null);
   const [status, setStatus] = useState<ClaudeStatus | null>(null);
+
+  // A running workout is what you came back for.
+  useEffect(() => {
+    const stop = start();
+    if (getState().workout?.status === "active") setTab("workout");
+    return stop;
+  }, []);
 
   const refreshStatus = useCallback(async (force: boolean) => {
     try {
@@ -86,50 +115,79 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
     if (next.isNew) localStorage.removeItem(LAST_CHAT);
     setChat(next);
     setListOpen(false);
-    setPage("trainer");
   };
 
   return (
     <div className="app">
-      <header className="bar">
-        {page === "settings" ? (
-          <>
-            <h1>Settings</h1>
-            <button className="bare" onClick={() => setPage("trainer")} aria-label="Close settings">
-              <CloseIcon />
-            </button>
-          </>
-        ) : (
-          <>
-            <button className="bare" onClick={() => setListOpen(true)} aria-label="Past chats">
-              <ChatsIcon />
-            </button>
-            <h1>Buffed</h1>
-            <button className="bare" onClick={() => open(newChat())} aria-label="New chat">
-              <NewIcon />
-            </button>
-            <button className="bare" onClick={() => setPage("settings")} aria-label="Settings">
-              <SettingsIcon />
-            </button>
-          </>
-        )}
-      </header>
-      {page === "settings" ? (
-        <SettingsPage
-          status={status}
-          onRefresh={() => refreshStatus(true)}
-          onSignedOut={onSignedOut}
-        />
-      ) : (
+      {/* Stays loaded, so a draft or a reply survives a look at another tab. */}
+      <div className="tab-page" hidden={tab !== "trainer"}>
+        <header className="bar">
+          <button className="bare" onClick={() => setListOpen(true)} aria-label="Past chats">
+            <ChatsIcon />
+          </button>
+          <h1>Buffed</h1>
+          <button className="bare" onClick={() => open(newChat())} aria-label="New chat">
+            <NewIcon />
+          </button>
+        </header>
         <Trainer
           key={chat.id}
           chatId={chat.id}
           isNew={chat.isNew}
           status={status}
           onActivity={onActivity}
-          onOpenSettings={() => setPage("settings")}
+          onOpenSettings={() => setTab("settings")}
         />
+      </div>
+      {tab !== "trainer" && (
+        <div className="tab-page">
+          {tab === "workout" && (
+            <WorkoutPage
+              onFinished={(id) => {
+                setWorkoutId(id);
+                setTab("history");
+              }}
+            />
+          )}
+          {tab === "history" && (
+            <HistoryPage
+              openId={workoutId}
+              onOpen={setWorkoutId}
+              onTrain={() => {
+                setWorkoutId(null);
+                setTab("workout");
+              }}
+            />
+          )}
+          {tab === "settings" && (
+            <>
+              <header className="bar">
+                <h1>Settings</h1>
+              </header>
+              <SettingsPage
+                status={status}
+                onRefresh={() => refreshStatus(true)}
+                onSignedOut={onSignedOut}
+              />
+            </>
+          )}
+        </div>
       )}
+      <nav className="tabs">
+        {TABS.map(({ id, name, Icon }) => (
+          <button
+            key={id}
+            aria-current={tab === id ? "page" : undefined}
+            onClick={() => {
+              if (id === "history") setWorkoutId(null);
+              setTab(id);
+            }}
+          >
+            <Icon />
+            {id === "workout" ? <WorkoutLabel /> : name}
+          </button>
+        ))}
+      </nav>
       {listOpen && (
         <Chats
           currentId={chat.id}
@@ -144,4 +202,14 @@ function Shell({ onSignedOut }: { onSignedOut: () => void }) {
       )}
     </div>
   );
+}
+
+/** Shows the running timer, so you can chat between sets without missing the next one. */
+function WorkoutLabel() {
+  const { timer } = useStore();
+  const now = useNow(timer ? 250 : null);
+  if (!timer) return "Workout";
+  const target = now < timer.startsAt ? timer.startsAt : timer.endsAt;
+  const left = clock(Math.ceil((target - now) / 1000));
+  return `${timer.kind === "rest" ? "Rest" : "Work"} ${left}`;
 }

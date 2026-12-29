@@ -1,0 +1,185 @@
+"""Reads workouts, and what they mean for next time."""
+
+from collections import defaultdict
+from dataclasses import asdict
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session as Db
+
+from .db import Exercise, Location, SetLog, Workout, WorkoutExercise, now
+from .library import FIXED_WEIGHTS
+from .sync import ExerciseRow, SetRow, WorkoutRow, iso
+from .training import (
+    Bests,
+    Session,
+    SetResult,
+    Weights,
+    bests,
+    estimate_1rm,
+    new_records,
+    suggest,
+    volume,
+)
+
+
+def _row(model: type, stored: object) -> dict:
+    values = {key: getattr(stored, key) for key in model.model_fields}
+    return {k: iso(v) if isinstance(v, datetime) else v for k, v in values.items()}
+
+
+def workout_dict(workout: Workout) -> dict:
+    """The same rows the phone sends, so it can change them and send them back."""
+    return {
+        **_row(WorkoutRow, workout),
+        "exercises": [
+            {
+                **_row(ExerciseRow, row),
+                "sets": [_row(SetRow, s) for s in row.sets if not s.deleted],
+            }
+            for row in workout.exercises
+            if row.status != "removed"
+        ],
+    }
+
+
+def working_sets(row: WorkoutExercise) -> list[SetResult]:
+    return [_result(s) for s in row.sets if not s.deleted and not s.warmup]
+
+
+def _result(s: SetLog) -> SetResult:
+    return SetResult(s.weight_kg, s.reps, s.seconds, s.distance_m)
+
+
+def active_workout(db: Db) -> Workout | None:
+    return db.scalar(
+        select(Workout)
+        .where(Workout.status == "active")
+        .order_by(Workout.started_at.desc(), Workout.id)
+        .limit(1)
+    )
+
+
+def finished_workouts(db: Db, before: datetime | None = None, limit: int = 30) -> list[Workout]:
+    query = select(Workout).where(Workout.status == "finished")
+    if before:
+        query = query.where(Workout.started_at < before)
+    return list(db.scalars(query.order_by(Workout.started_at.desc(), Workout.id).limit(limit)))
+
+
+def summary_dict(workout: Workout) -> dict:
+    done = [(row, sets) for row in workout.exercises if (sets := working_sets(row))]
+    return {
+        "id": workout.id,
+        "title": workout.title,
+        "location_id": workout.location_id,
+        "started_at": iso(workout.started_at),
+        "finished_at": iso(workout.finished_at),
+        "rating": workout.rating,
+        "exercises": [row.exercise.name for row, _ in done],
+        "sets": sum(len(sets) for _, sets in done),
+        "volume_kg": volume([s for _, sets in done for s in sets]),
+    }
+
+
+def _sessions(db: Db, exercise_id: str | None = None) -> dict[str, list[tuple[Workout, Session]]]:
+    """Finished sessions of each exercise, newest first."""
+    query = (
+        select(WorkoutExercise)
+        .join(Workout)
+        .where(Workout.status == "finished", Workout.started_at.is_not(None))
+        .order_by(Workout.started_at.desc(), WorkoutExercise.position)
+    )
+    if exercise_id:
+        query = query.where(WorkoutExercise.exercise_id == exercise_id)
+    found: dict[str, list[tuple[Workout, Session]]] = defaultdict(list)
+    for row in db.scalars(query):
+        if sets := working_sets(row):
+            session = Session(
+                row.workout.started_at, sets, row.target_sets, row.rep_min, row.rep_max
+            )
+            found[row.exercise_id].append((row.workout, session))
+    return found
+
+
+def _comparable(
+    sessions: list[tuple[Workout, Session]], equipment: str, location_id: str | None
+) -> list[tuple[Workout, Session]]:
+    if equipment not in FIXED_WEIGHTS or not location_id:
+        return sessions
+    return [(w, s) for w, s in sessions if w.location_id == location_id]
+
+
+def progress(db: Db, location_id: str | None) -> dict[str, dict]:
+    """For each exercise ever done: the last result and what to do next."""
+    location = db.get(Location, location_id) if location_id else None
+    loads = {
+        q.equipment: Weights(q.min_kg, q.step_kg, q.max_kg)
+        for q in (location.equipment if location else [])
+    }
+    equipment = _equipment_of(db)
+    result = {}
+    for exercise_id, sessions in _sessions(db).items():
+        gear = equipment[exercise_id]
+        same = _comparable(sessions, gear, location_id)
+        entry: dict = {"times": len(sessions), "last": None, "suggestion": None}
+        if same:
+            _, last = same[0]
+            entry["last"] = {
+                "date": iso(last.date),
+                "sets": [asdict(s) for s in last.sets],
+                "target_sets": last.target_sets,
+                "rep_min": last.rep_min,
+                "rep_max": last.rep_max,
+            }
+            advice = suggest([s for _, s in same], now(), loads.get(gear, Weights()))
+            entry["suggestion"] = asdict(advice) if advice else None
+        result[exercise_id] = entry
+    return result
+
+
+def _equipment_of(db: Db) -> dict[str, str]:
+    return {id: gear for id, gear in db.execute(select(Exercise.id, Exercise.equipment))}
+
+
+def exercise_history(db: Db, exercise_id: str, limit: int = 10) -> dict:
+    sessions = _sessions(db, exercise_id).get(exercise_id, [])
+    best = bests([x for _, s in sessions for x in s.sets], len(sessions))
+    return {
+        "sessions": [
+            {
+                "workout_id": workout.id,
+                "date": iso(session.date),
+                "location_id": workout.location_id,
+                "sets": [asdict(x) for x in session.sets],
+                "e1rm": max(estimate_1rm(x.weight_kg, x.reps) or 0 for x in session.sets) or None,
+            }
+            for workout, session in sessions[:limit]
+        ],
+        "bests": asdict(best),
+    }
+
+
+def workout_records(db: Db, workout: Workout) -> dict[str, list[dict]]:
+    """Personal records set in this workout, by exercise id."""
+    if not workout.started_at:
+        return {}
+    done: dict[str, list[SetResult]] = defaultdict(list)
+    gear = {}
+    for row in workout.exercises:
+        done[row.exercise_id] += working_sets(row)
+        gear[row.exercise_id] = row.exercise.equipment
+    result = {}
+    for exercise_id, sets in done.items():
+        if not sets:
+            continue
+        earlier = [
+            (w, s)
+            for w, s in _sessions(db, exercise_id).get(exercise_id, [])
+            if w.id != workout.id and w.started_at < workout.started_at
+        ]
+        earlier = _comparable(earlier, gear[exercise_id], workout.location_id)
+        before: Bests = bests([x for _, s in earlier for x in s.sets], len(earlier))
+        if records := new_records(sets, before):
+            result[exercise_id] = [asdict(r) for r in records]
+    return result

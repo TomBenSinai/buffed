@@ -25,6 +25,19 @@ from .conftest import PASSWORD
         ("GET", "/api/settings"),
         ("PUT", "/api/settings"),
         ("POST", "/api/logout"),
+        ("GET", "/api/exercises"),
+        ("GET", "/api/exercises/Plank"),
+        ("POST", "/api/exercises"),
+        ("DELETE", "/api/exercises/Plank"),
+        ("GET", "/api/locations"),
+        ("POST", "/api/locations"),
+        ("PUT", "/api/locations/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
+        ("DELETE", "/api/locations/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
+        ("GET", "/api/progress"),
+        ("POST", "/api/sync"),
+        ("GET", "/api/workouts"),
+        ("GET", "/api/workouts/active"),
+        ("GET", "/api/workouts/6f1cbf6e-8f0b-4a8b-9b53-6c8a0c1e8a11"),
     ],
 )
 def test_everything_private_needs_a_login(anonymous, method, path):
@@ -32,18 +45,18 @@ def test_everything_private_needs_a_login(anonymous, method, path):
 
 
 def test_the_list_of_public_routes_is_exact(anonymous):
+    """Every other route sits behind `require_login`, new ones included."""
+
     def routes(router):
         for route in router.routes:
             inner = getattr(route, "original_router", None)
-            if inner is not None:
-                yield from routes(inner)
-            else:
-                yield route
+            yield from routes(inner) if inner is not None else [route]
 
     from buffed.app import private, public
 
     assert {r.path for r in routes(public)} == {"/api/health", "/api/me", "/api/login"}
-    assert len(list(routes(private))) == 10
+    guarded = {(m, r.path) for r in routes(private) for m in r.methods}
+    assert len(guarded) == 23, "Add the new route to the list above, then change this number"
 
 
 def test_login_and_logout(anonymous, sessions):

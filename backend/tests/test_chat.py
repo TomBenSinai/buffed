@@ -156,7 +156,7 @@ def test_deleting_a_chat_during_a_reply(client, send, provider):
     assert client.get("/api/chats").json() == []
 
 
-@pytest.mark.parametrize("text", ["", "   \n", "x" * 8001])
+@pytest.mark.parametrize("text", ["", "   \n", "x" * 2001])
 def test_bad_messages_are_refused(send, text):
     assert send(text)[1].status_code == 422
 

@@ -6,9 +6,26 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, create_engine, event
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    create_engine,
+    event,
+)
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
 from sqlalchemy.types import TypeDecorator
 
 SessionFactory = sessionmaker[Session]
@@ -76,6 +93,123 @@ class LoginSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class Exercise(Base):
+    __tablename__ = "exercise"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    log_type: Mapped[str] = mapped_column(String(12))  # weight_reps | reps | time | distance
+    category: Mapped[str] = mapped_column(String(30))
+    equipment: Mapped[str] = mapped_column(String(30))
+    level: Mapped[str | None] = mapped_column(String(20))
+    compound: Mapped[bool] = mapped_column(default=False)
+    primary_muscles: Mapped[list] = mapped_column(JSON)
+    secondary_muscles: Mapped[list] = mapped_column(JSON)
+    instructions: Mapped[list] = mapped_column(JSON)
+    common: Mapped[bool] = mapped_column(default=False)
+    source: Mapped[str] = mapped_column(String(30))  # free-exercise-db | custom
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Location(Base):
+    __tablename__ = "location"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int] = mapped_column(default=0)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    equipment: Mapped[list["LocationEquipment"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="LocationEquipment.equipment"
+    )
+
+
+class LocationEquipment(Base):
+    """What a place has, and which weights you can load there."""
+
+    __tablename__ = "location_equipment"
+
+    location_id: Mapped[str] = mapped_column(
+        ForeignKey("location.id", ondelete="CASCADE"), primary_key=True
+    )
+    equipment: Mapped[str] = mapped_column(String(30), primary_key=True)
+    min_kg: Mapped[float | None] = mapped_column(Float)
+    step_kg: Mapped[float | None] = mapped_column(Float)
+    max_kg: Mapped[float | None] = mapped_column(Float)
+
+
+class Workout(Base):
+    """Ids of workouts, their exercises and sets are made on the phone (see sync.py)."""
+
+    __tablename__ = "workout"
+    __table_args__ = (Index("ix_workout_status_started", "status", "started_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(12))  # draft | active | finished | discarded
+    location_id: Mapped[str | None] = mapped_column(ForeignKey("location.id"))
+    source: Mapped[str] = mapped_column(String(12), default="manual")  # manual | trainer | import
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    rating: Mapped[int | None]  # 1 (bad) to 5 (great)
+    notes: Mapped[str | None] = mapped_column(Text)
+    external_source: Mapped[str | None] = mapped_column(String(30))
+    external_id: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, onupdate=now)
+    exercises: Mapped[list["WorkoutExercise"]] = relationship(
+        back_populates="workout", lazy="selectin", order_by="WorkoutExercise.position"
+    )
+
+
+class WorkoutExercise(Base):
+    """One exercise in a workout, with its plan.
+
+    Rows with the same `block` are done in turn, one set each: a superset, a
+    circuit or intervals. `rest_seconds` is the rest after each set of this row,
+    so the last row of a block also sets the rest between rounds.
+    """
+
+    __tablename__ = "workout_exercise"
+    __table_args__ = (Index("ix_workout_exercise_workout", "workout_id", "position"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workout_id: Mapped[str] = mapped_column(ForeignKey("workout.id", ondelete="CASCADE"))
+    exercise_id: Mapped[str] = mapped_column(ForeignKey("exercise.id"), index=True)
+    position: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10))  # planned | skipped | swapped | removed
+    replaced_by: Mapped[str | None] = mapped_column(String(36))
+    block: Mapped[int | None]
+    target_sets: Mapped[int]
+    rep_min: Mapped[int | None]
+    rep_max: Mapped[int | None]
+    target_seconds: Mapped[int | None]
+    target_distance_m: Mapped[int | None]
+    target_weight_kg: Mapped[float | None] = mapped_column(Float)
+    rest_seconds: Mapped[int]
+    rating: Mapped[int | None]  # -1 | 1
+    note: Mapped[str | None] = mapped_column(Text)
+    workout: Mapped[Workout] = relationship(back_populates="exercises")
+    exercise: Mapped[Exercise] = relationship(lazy="joined")
+    sets: Mapped[list["SetLog"]] = relationship(lazy="selectin", order_by="SetLog.completed_at")
+
+
+class SetLog(Base):
+    __tablename__ = "set_log"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workout_exercise_id: Mapped[str] = mapped_column(
+        ForeignKey("workout_exercise.id", ondelete="CASCADE"), index=True
+    )
+    warmup: Mapped[bool] = mapped_column(default=False)
+    weight_kg: Mapped[float | None] = mapped_column(Float)  # dumbbells: per hand
+    reps: Mapped[int | None]
+    seconds: Mapped[int | None]
+    distance_m: Mapped[int | None]
+    reps_left: Mapped[int | None]  # how many more they could have done
+    completed_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    deleted: Mapped[bool] = mapped_column(default=False)
 
 
 def get_setting(db: Session, key: str) -> str | None:

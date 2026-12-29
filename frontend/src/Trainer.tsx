@@ -142,7 +142,7 @@ export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings }: P
           ref={input}
           rows={1}
           value={draft}
-          maxLength={8000}
+          maxLength={2000}
           placeholder="Message your trainer"
           aria-label="Message your trainer"
           enterKeyHint="send"

@@ -1,7 +1,6 @@
 """The web server: API, security headers and the built frontend."""
 
 import logging
-from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated
@@ -12,13 +11,15 @@ from fastapi import APIRouter, Cookie, Depends, FastAPI, Header, HTTPException, 
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from . import auth
 from .config import MODELS, Config, load_config
 from .db import Chat, ChatMessage, get_setting, open_database, set_setting
+from .deps import Db
+from .library import seed
 from .runs import Busy, RunManager, message_dict
 from .trainer.provider import TrainerProvider
+from .workout_api import router as workout_router
 
 COOKIE = "buffed_session"
 
@@ -39,19 +40,13 @@ class LoginBody(BaseModel):
 
 class MessageBody(BaseModel):
     id: UUID
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
 class SettingsBody(BaseModel):
     model: str = Field(pattern=r"^claude-[a-z0-9.\-]{1,60}$")
 
 
-def get_db(request: Request) -> Iterator[Session]:
-    with request.app.state.sessions() as db:
-        yield db
-
-
-Db = Annotated[Session, Depends(get_db)]
 SessionCookie = Annotated[str | None, Cookie(alias=COOKIE)]
 
 
@@ -212,6 +207,9 @@ def write_settings(body: SettingsBody, request: Request, db: Db) -> dict:
     return read_settings(request, db)
 
 
+private.include_router(workout_router)
+
+
 def create_app(config: Config | None = None, provider: TrainerProvider | None = None) -> FastAPI:
     config = config or load_config()
 
@@ -219,6 +217,7 @@ def create_app(config: Config | None = None, provider: TrainerProvider | None = 
     async def lifespan(app: FastAPI):
         config.data_dir.mkdir(parents=True, exist_ok=True)
         sessions = open_database(config.database_url)
+        seed(sessions)
         app.state.config = config
         app.state.sessions = sessions
         app.state.provider = provider or make_provider(config, sessions)

@@ -1,3 +1,4 @@
+import { PlacesSection } from "./Places";
 import { useEffect, useState } from "react";
 import { api, type ApiError, type ClaudeStatus, formatReset, type Settings } from "./api";
 
@@ -113,6 +114,7 @@ export function SettingsPage({ status, onRefresh, onSignedOut }: Props) {
         </div>
         <p className="aside">Used from your next message. Smaller models use less of your limit.</p>
       </section>
+      <PlacesSection />
       <section>
         <h2>This device</h2>
         <button className="small" onClick={() => void signOut()}>

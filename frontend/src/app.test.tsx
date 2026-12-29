@@ -154,7 +154,7 @@ test.each([
   routes["GET /api/settings"] = () => [200, { model: "a", models: [{ id: "a", name: "A" }] }];
   render(<App />);
   fireEvent.click(await screen.findByText(text));
-  expect(await screen.findByText("Settings")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   const command = screen.queryByText(/claude auth login/);
   expect(command !== null).toBe(state === "signed_out" || state === "wrong_login");
 });

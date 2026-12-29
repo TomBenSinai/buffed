@@ -6,7 +6,10 @@ from typing import Any
 from claude_agent_sdk import SdkMcpTool, ToolAnnotations, tool
 from sqlalchemy import func, select
 
-from ..db import Chat, SessionFactory, now
+from ..db import Chat, SessionFactory, Workout, now
+from ..history import finished_workouts, working_sets
+from ..library import active_locations
+from ..training import SetResult
 
 SERVER_NAME = "buffed"
 
@@ -23,20 +26,49 @@ def local_time() -> str:
     return now().astimezone().strftime("%A %Y-%m-%d %H:%M")
 
 
+def recent_workout(workout: Workout) -> dict[str, Any]:
+    exercises = {}
+    for row in workout.exercises:
+        sets = [_short(s) for s in working_sets(row)]
+        if sets or row.status in ("skipped", "swapped"):
+            exercises[row.exercise.name] = ", ".join(sets) or row.status
+    return {
+        "date": workout.started_at.astimezone().strftime("%a %Y-%m-%d"),
+        "title": workout.title,
+        "exercises": exercises,
+        "rating_of_5": workout.rating,
+        "notes": workout.notes,
+    }
+
+
+def _short(s: SetResult) -> str:
+    parts = [
+        f"{s.weight_kg:g} kg" if s.weight_kg else "",
+        f"x{s.reps}" if s.reps else "",
+        f"{s.distance_m} m" if s.distance_m else "",
+        f"{s.seconds} s" if s.seconds else "",
+    ]
+    return " ".join(p for p in parts if p)
+
+
 def trainer_context(sessions: SessionFactory) -> dict[str, Any]:
     with sessions() as db:
         chats = db.scalar(select(func.count()).select_from(Chat)) or 0
         titles = db.scalars(select(Chat.title).order_by(Chat.updated_at.desc()).limit(5)).all()
+        workouts = [recent_workout(w) for w in finished_workouts(db, limit=6)]
+        places = {x.name: [q.equipment for q in x.equipment] for x in active_locations(db)}
     return {
         "local_time": local_time(),
         "units": "kg",
         "chats_so_far": chats,
         "recent_chat_topics": titles,
         "memory": [],
-        "recent_workouts": [],
+        "places": places,
+        "recent_workouts": workouts,
         "app_status": (
-            "Early version. Workout logging, workout cards and memory don't exist yet, so there "
-            "is no training history to read and nothing can be saved."
+            "Early version. They can log workouts in the Workout tab, and you can read the recent "
+            "ones here. You can't create or change workouts in the app yet, and you can't save "
+            "notes. Write plans as text that they can add in the Workout tab."
         ),
     }
 

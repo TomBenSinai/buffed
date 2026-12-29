@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -63,6 +64,8 @@ BLOCKED_TOOLS = [
 LOCKDOWN_ENV = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    # A trainer's answer is short. This stops anyone from using it to write something long.
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8000",
     "CLAUDE_CODE_MAX_RETRIES": "3",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     "ENABLE_TOOL_SEARCH": "false",
@@ -198,9 +201,13 @@ class ClaudeProvider:
         result instead of streaming it (anthropics/claude-code#96439).
         """
         if session_id:
-            return f"<app_context>Local time: {local_time()}</app_context>\n\n{request.prompt}"
-        context = json.dumps(trainer_context(self.sessions), ensure_ascii=False)
-        return f"<app_context>{context}</app_context>\n\n{_with_history(request)}"
+            context, text = f"Local time: {local_time()}", request.prompt
+        else:
+            context = json.dumps(trainer_context(self.sessions), ensure_ascii=False)
+            text = _with_history(request)
+        # Only the app may write this tag.
+        text = re.sub(r"<(/?)app_context", r"<\1 app_context", text, flags=re.IGNORECASE)
+        return f"<app_context>{context}</app_context>\n\n{text}"
 
     def options(
         self, model: str, session_id: str | None, stderr: Callable[[str], None]
