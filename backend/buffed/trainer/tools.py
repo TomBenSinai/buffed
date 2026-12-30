@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from ..db import Exercise, Location, MemoryNote, SessionFactory
 from ..history import active_workout, exercise_history, personal_records, progress
-from ..memory import MAX_NOTES, Full, Kind, Text, add_note, note_dict
+from ..memory import INSTRUCTION, MAX_NOTES, Full, Kind, Text, add_note, note_dict
 from .context import trainer_context, working_weights
 from .plans import (
     Problem,
@@ -193,12 +193,14 @@ def build_tools(
     @add(
         "remember",
         "Save a lasting fact about the user for all future chats: goals, likes, dislikes, "
-        "equipment, schedule, limitations. Not for one-off things such as today's mood, and not "
-        "for workout results, which are saved already.",
+        "equipment, schedule, limitations. Kind instruction is for how they want you to work "
+        "from now on, such as 'always end with abs'. Not for one-off things such as "
+        "today's mood, and not for workout results, which are saved already.",
         Remember,
         read_only=False,
     )
     def _remember(args: Remember) -> Any:
+        _only_from_user(args.kind, args.source)
         with sessions() as db:
             try:
                 note = note_dict(add_note(db, args.kind, args.note, args.source))
@@ -211,7 +213,9 @@ def build_tools(
     def _update_memory(args: UpdateMemory) -> Any:
         with sessions() as db:
             stored = _note(db, args.id)
-            stored.text, stored.kind = args.note, args.kind or stored.kind
+            kind = args.kind or stored.kind
+            _only_from_user(kind, stored.source)
+            stored.text, stored.kind = args.note, kind
             db.commit()
             note = note_dict(stored)
         show(_memory_card("changed", note))
@@ -232,6 +236,11 @@ def build_tools(
 
 def _memory_card(action: str, note: dict[str, Any]) -> dict[str, Any]:
     return {"kind": "memory", "id": f"{note['id']}-{action}", "action": action, "note": note}
+
+
+def _only_from_user(kind: str, source: str) -> None:
+    if kind == INSTRUCTION and source != "stated":
+        raise Problem("An instruction has to come from the user. Use another kind for your guess.")
 
 
 def _note(db: Any, id: str) -> MemoryNote:

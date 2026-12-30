@@ -291,6 +291,24 @@ def test_the_user_controls_the_memory(client, library):
     assert trainer_context(library)["memory"] == []
 
 
+def test_instructions_reach_every_message_and_only_come_from_the_user(call, client, library):
+    client.post("/api/memory", json={"kind": "dislike", "text": "Deadlifts"})
+    call("remember", {"kind": "instruction", "note": "Always end with abs", "source": "stated"})
+    context = trainer_context(library)
+    assert [n["note"] for n in context["memory"]] == ["Deadlifts"]
+    [found] = right_now(library, Situation())["user_instructions"]
+    assert found["instruction"] == "Always end with abs"
+    assert context["user_instructions"] == [found]
+
+    guess = {"kind": "instruction", "note": "Never plan legs", "source": "inferred"}
+    failed, answer, _ = call("remember", guess)
+    assert failed and "come from the user" in answer
+    _, answer, _ = call("remember", guess | {"kind": "other"})
+    changed = {"id": json.loads(answer)["saved"], "note": "Never legs", "kind": "instruction"}
+    assert call("update_memory", changed)[0]
+    assert right_now(library, Situation())["user_instructions"] == [found]
+
+
 def test_memory_has_a_limit(call):
     for i in range(100):
         assert not call("remember", {"kind": "other", "note": f"note {i}", "source": "stated"})[0]
@@ -364,7 +382,11 @@ def test_the_context_has_weights_sets_and_habits(library, log, place):
 
 
 def test_right_now_is_small_and_follows_the_workout(library, log):
-    assert set(right_now(library, Situation())) == {"local_time", "chosen_place"}
+    assert set(right_now(library, Situation())) == {
+        "local_time",
+        "chosen_place",
+        "user_instructions",
+    }
     _, [row] = log("active", [(BENCH, "planned", [(60, 10)])])
     now = right_now(library, Situation())
     assert now["active_workout"]["exercises"][0] == {

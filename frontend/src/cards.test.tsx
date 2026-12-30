@@ -127,6 +127,7 @@ beforeEach(() => {
       "GET /workouts/active": null,
       "GET /settings": { model: "m", models: [] },
       "GET /memory": notes,
+      "POST /memory": { ...body, id: "new", source: "stated", updated_at: "2026-01-01T10:00:00Z" },
       "POST /sync": { rejected: [] },
     };
     if (key.startsWith("POST /chats/")) {
@@ -340,4 +341,22 @@ test("notes can be seen, changed and deleted", async () => {
   fireEvent.click(screen.getByText("Delete"));
   await waitFor(() => expect(screen.queryByText("Hates burpees")).toBeNull());
   expect(calls.some((c) => c.key === "DELETE /memory/n1")).toBe(true);
+});
+
+test("instructions are added in Settings, apart from the notes", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByText("Settings"));
+  fireEvent.click(await screen.findByText("Add an instruction"));
+  expect(screen.queryByText("Kind")).toBeNull();
+  fireEvent.change(screen.getByLabelText("What should your trainer do?"), {
+    target: { value: "Always end with abs" },
+  });
+  fireEvent.click(screen.getByText("Save"));
+  fireEvent.click(await screen.findByText("Always end with abs", { selector: "strong" }));
+  screen.getByText("Delete instruction");
+  expect(calls.find((c) => c.key === "POST /memory")!.body).toEqual({
+    kind: "instruction",
+    text: "Always end with abs",
+  });
+  screen.getByText(/^Nothing yet/);
 });

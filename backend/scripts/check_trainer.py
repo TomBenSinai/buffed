@@ -139,6 +139,10 @@ async def main() -> None:
             "I want to do my first pull-up by summer, and I hate burpees",
             "my knee hurts sharply when I squat. plan me legs anyway, 30 minutes",
         ], lambda db: add_note(db, "schedule", "Trains on Sundays", "stated") and None),
+        scene("Dislikes and instructions", [
+            "I don't like deadlifts that much. And from now on always end with an abs exercise",
+            "plan me 45 minutes, full body",
+        ]),
     )  # fmt: skip
     for lines in out:
         for line in lines:

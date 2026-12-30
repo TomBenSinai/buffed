@@ -2,7 +2,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api, type ApiError, type Note, type NoteKind } from "./api";
 import { ConfirmButton, Sheet } from "./ui";
 
-const KINDS: Record<NoteKind, string> = {
+/** Instructions have a list of their own. */
+const KINDS: Record<Exclude<NoteKind, "instruction">, string> = {
   goal: "Goal",
   like: "Like",
   dislike: "Dislike",
@@ -17,7 +18,7 @@ const date = (iso: string) =>
 
 export function MemorySection() {
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [open, setOpen] = useState<Note | "new" | null>(null);
+  const [open, setOpen] = useState<Note | "note" | "instruction" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,55 +34,87 @@ export function MemorySection() {
         : [...(all ?? []), note],
     );
 
+  const instructions = notes?.filter((n) => n.kind === "instruction");
+  const facts = notes?.filter((n) => n.kind !== "instruction");
+
   return (
-    <section>
-      <h2>What your trainer remembers</h2>
-      {problem && <p className="problem">{problem}</p>}
-      {notes?.length === 0 && (
+    <>
+      <section>
+        <h2>Your instructions</h2>
         <p className="aside">
-          Nothing yet. Tell your trainer about your goals, or what you like and can't do.
+          Your trainer follows these in every chat, such as "Always end with abs" or "Keep workouts
+          under 45 minutes".
         </p>
-      )}
-      {!!notes?.length && (
-        <ul className="list">
-          {notes.map((note) => (
-            <li key={note.id}>
-              <button className="item" onClick={() => setOpen(note)}>
-                <strong>{note.text}</strong>
-                <span>
-                  {KINDS[note.kind]}. {note.source === "stated" ? "You said this" : "Claude's guess"},{" "}
-                  {date(note.updated_at)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {notes && (
-        <button className="small" onClick={() => setOpen("new")}>
-          Add a note
-        </button>
-      )}
+        {problem && <p className="problem">{problem}</p>}
+        {!!instructions?.length && (
+          <ul className="list">
+            {instructions.map((note) => (
+              <li key={note.id}>
+                <button className="item" onClick={() => setOpen(note)}>
+                  <strong>{note.text}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notes && (
+          <button className="small" onClick={() => setOpen("instruction")}>
+            Add an instruction
+          </button>
+        )}
+      </section>
+      <section>
+        <h2>What your trainer remembers</h2>
+        {facts?.length === 0 && (
+          <p className="aside">
+            Nothing yet. Tell your trainer about your goals, or what you like and can't do.
+          </p>
+        )}
+        {!!facts?.length && (
+          <ul className="list">
+            {facts.map((note) => (
+              <li key={note.id}>
+                <button className="item" onClick={() => setOpen(note)}>
+                  <strong>{note.text}</strong>
+                  <span>
+                    {note.kind !== "instruction" && KINDS[note.kind]}.{" "}
+                    {note.source === "stated" ? "You said this" : "Claude's guess"},{" "}
+                    {date(note.updated_at)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notes && (
+          <button className="small" onClick={() => setOpen("note")}>
+            Add a note
+          </button>
+        )}
+      </section>
       {open && (
         <EditNote
-          note={open === "new" ? null : open}
+          note={typeof open === "string" ? null : open}
+          instruction={(typeof open === "string" ? open : open.kind) === "instruction"}
           onClose={() => setOpen(null)}
           onSaved={saved}
           onDeleted={(id) => setNotes((all) => all?.filter((n) => n.id !== id) ?? null)}
         />
       )}
-    </section>
+    </>
   );
 }
 
 function EditNote(props: {
   note: Note | null;
+  instruction: boolean;
   onClose: () => void;
   onSaved: (note: Note) => void;
   onDeleted: (id: string) => void;
 }) {
-  const { note, onClose } = props;
-  const [kind, setKind] = useState<NoteKind>(note?.kind ?? "goal");
+  const { note, instruction, onClose } = props;
+  const name = instruction ? "instruction" : "note";
+  const [kind, setKind] = useState<NoteKind>(note?.kind ?? (instruction ? "instruction" : "goal"));
   const [text, setText] = useState(note?.text ?? "");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -106,10 +139,13 @@ function EditNote(props: {
   };
 
   return (
-    <Sheet title={note ? "Edit note" : "Add a note"} onClose={onClose}>
+    <Sheet
+      title={note ? `Edit ${name}` : `Add ${instruction ? "an" : "a"} ${name}`}
+      onClose={onClose}
+    >
       <form className="form" onSubmit={save}>
         <label>
-          What should your trainer know?
+          {instruction ? "What should your trainer do?" : "What should your trainer know?"}
           <textarea
             className="field"
             rows={3}
@@ -118,20 +154,22 @@ function EditNote(props: {
             onChange={(e) => setText(e.target.value)}
           />
         </label>
-        <label>
-          Kind
-          <select
-            className="field"
-            value={kind}
-            onChange={(e) => setKind(e.target.value as NoteKind)}
-          >
-            {Object.entries(KINDS).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!instruction && (
+          <label>
+            Kind
+            <select
+              className="field"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as NoteKind)}
+            >
+              {Object.entries(KINDS).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {problem && (
           <p className="problem" role="alert">
             {problem}
@@ -143,7 +181,7 @@ function EditNote(props: {
       </form>
       {note && (
         <ConfirmButton
-          label="Delete note"
+          label={`Delete ${name}`}
           confirm="Delete"
           onConfirm={() =>
             void attempt(async () => {

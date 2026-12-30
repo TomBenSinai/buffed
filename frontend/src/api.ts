@@ -35,6 +35,7 @@ export interface ChangeCard {
 }
 
 export type NoteKind =
+  | "instruction"
   | "goal"
   | "like"
   | "dislike"

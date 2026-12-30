@@ -220,7 +220,7 @@ class MemoryNote(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     kind: Mapped[str] = mapped_column(String(12))
-    # goal | like | dislike | equipment | schedule | limitation | other
+    # goal | like | dislike | equipment | schedule | limitation | other | instruction
     text: Mapped[str] = mapped_column(String(300))
     source: Mapped[str] = mapped_column(String(10))  # stated (by the user) | inferred (by Claude)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)

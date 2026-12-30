@@ -18,7 +18,7 @@ from ..history import (
     workout_records,
 )
 from ..library import active_locations
-from ..memory import all_notes
+from ..memory import INSTRUCTION, all_notes
 from ..training import SetResult
 from .provider import Situation
 
@@ -63,6 +63,7 @@ def trainer_context(sessions: SessionFactory, situation: Situation | None = None
                     "date": n.updated_at.astimezone().strftime("%Y-%m-%d"),
                 }
                 for n in all_notes(db)
+                if n.kind != INSTRUCTION
             ],
             "places": {x.name: _gear(x) for x in locations},
             "last_7_days_sets_per_muscle": weekly_sets(db),
@@ -87,6 +88,10 @@ def _now(db: Session, situation: Situation, place: Location | None) -> dict[str,
     found: dict[str, Any] = {
         "local_time": local_time(),
         "chosen_place": place.name if place else None,
+        # With every message, so a change in Settings also counts in a chat that is already open.
+        "user_instructions": [
+            {"id": n.id[:8], "instruction": n.text} for n in all_notes(db) if n.kind == INSTRUCTION
+        ],
     }
     if active := active_workout(db):
         found["active_workout"] = active_dict(active)

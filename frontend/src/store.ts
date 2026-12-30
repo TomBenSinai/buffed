@@ -36,7 +36,7 @@ export interface Timer {
   endsAt: number;
 }
 
-interface State {
+export interface State {
   exercises: Map<string, Exercise>;
   places: Place[];
   placeId: string | null;

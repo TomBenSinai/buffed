@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { numberSize, SetsRing, TimeRing } from "./Dial";
 import { ExerciseInfo } from "./ExerciseInfo";
 import { ExercisePicker } from "./ExercisePicker";
 import { Planner } from "./Planner";
@@ -208,7 +209,7 @@ function Live({
         )}
       </main>
       {step && exercise && (
-        <Dock workout={workout} step={step} timer={timer} warmup={warmup} onWarmup={setWarmup} />
+        <Dock step={step} timer={timer} warmup={warmup} onWarmup={setWarmup} />
       )}
 
       {open?.sheet === "add" && (
@@ -297,7 +298,9 @@ function Current(props: {
   const partners = workout.exercises
     .filter((r) => r.id !== row.id && r.status === "planned" && sameGroup(r, row))
     .map((r) => store.exercises.get(r.exercise_id)?.name);
-  const working = store.timer?.kind === "work" && store.timer.rowId === row.id;
+  const { timer } = store;
+  const working = timer?.kind === "work" && timer.rowId === row.id;
+  const resting = timer?.kind === "rest";
   const untouched = workingSets(row).length === 0;
 
   return (
@@ -311,19 +314,17 @@ function Current(props: {
         {partners.length > 0 && `, in turn with ${partners.join(" and ")}`}
       </p>
       {row.note && <p>{row.note}</p>}
-      {working ? (
-        <Countdown timer={store.timer!} />
-      ) : (
-        <>
-          <div className="aside hints">
-            {progress?.last && <p>Last time {resultsText(progress.last.sets)}</p>}
-            {untouched && progress?.suggestion && row.target_weight_kg === null && (
-              <p>{reasonText(progress.suggestion)}</p>
-            )}
-          </div>
-          <Fields row={row} exercise={exercise} />
-        </>
+      {working && <Countdown timer={timer} />}
+      {resting && <Rest workout={workout} step={step} timer={timer} />}
+      {!timer && (
+        <div className="aside hints">
+          {progress?.last && <p>Last time {resultsText(progress.last.sets)}</p>}
+          {untouched && progress?.suggestion && row.target_weight_kg === null && (
+            <p>{reasonText(progress.suggestion)}</p>
+          )}
+        </div>
       )}
+      {!working && <Fields step={step} exercise={exercise} resting={resting} />}
       {row.sets.length > 0 && (
         <ul className="sets" aria-label="Logged sets">
           {row.sets.map((s) => (
@@ -363,65 +364,103 @@ function Current(props: {
 
 const timeStep = (seconds: number) => (seconds < 120 ? 5 : seconds < 600 ? 30 : 60);
 
-function Fields({ row, exercise }: { row: ExerciseRow; exercise: Exercise }) {
+/** What will be logged. The main number is in the ring, unless the rest timer is there. */
+function Fields(props: { step: Step; exercise: Exercise; resting: boolean }) {
+  const { step, exercise, resting } = props;
+  const { row } = step;
   const store = useStore();
   const draft = draftFor(row, store);
   const place = store.places.find((p) => p.id === store.workout?.location_id);
   const gear = place?.equipment.find((g) => g.name === exercise.equipment);
   const change = (patch: Partial<Draft>) => setDraft(row.id, { ...draft, ...patch });
 
+  const main = draft.reps !== null ? "reps" : draft.seconds !== null ? "time" : "km";
+  const ring = <SetsRing done={step.set} total={Math.max(row.target_sets, step.set)} />;
+  const look = (name: typeof main) =>
+    name === main && !resting ? { ring } : { small: true as const };
+
+  const reps = draft.reps !== null && (
+    <Stepper
+      {...look("reps")}
+      key="reps"
+      label="reps"
+      value={draft.reps}
+      step={1}
+      min={1}
+      max={1000}
+      whole
+      onChange={(value) => change({ reps: value })}
+    />
+  );
+  const time = draft.seconds !== null && (
+    <Stepper
+      {...look("time")}
+      key="time"
+      label="time"
+      value={draft.seconds}
+      step={timeStep(draft.seconds)}
+      min={5}
+      max={86400}
+      whole
+      show={clock}
+      onChange={(seconds) => change({ seconds })}
+    />
+  );
+  const km = exercise.log_type === "distance" && (
+    <Stepper
+      {...look("km")}
+      key="km"
+      label="km"
+      value={(draft.distance_m ?? 0) / 1000}
+      step={0.1}
+      max={1000}
+      onChange={(value) => change({ distance_m: Math.round(value * 1000) || null })}
+    />
+  );
+  const weight =
+    draft.weight_kg !== null ? (
+      <Stepper
+        small
+        key="kg"
+        label={exercise.equipment === "dumbbell" ? "kg each hand" : "kg"}
+        value={draft.weight_kg}
+        step={gear?.step_kg ?? 2.5}
+        max={gear?.max_kg ?? 1000}
+        onChange={(kg) =>
+          change({ weight_kg: kg || exercise.log_type === "weight_reps" ? kg : null })
+        }
+      />
+    ) : (
+      exercise.log_type !== "distance" && (
+        <button
+          key="kg"
+          className="small"
+          onClick={() => change({ weight_kg: gear?.min_kg ?? 2.5 })}
+        >
+          Add weight
+        </button>
+      )
+    );
+
+  if (resting) {
+    return (
+      <div className="fields" role="group" aria-label="Next set">
+        {weight}
+        {reps}
+        {time}
+        {km}
+      </div>
+    );
+  }
   return (
-    <div className="fields">
-      {draft.weight_kg !== null ? (
-        <Stepper
-          label={exercise.equipment === "dumbbell" ? "kg each hand" : "kg"}
-          value={draft.weight_kg}
-          step={gear?.step_kg ?? 2.5}
-          max={gear?.max_kg ?? 1000}
-          onChange={(weight_kg) =>
-            change({ weight_kg: weight_kg || exercise.log_type === "weight_reps" ? weight_kg : null })
-          }
-        />
-      ) : (
-        exercise.log_type !== "distance" && (
-          <button className="small" onClick={() => change({ weight_kg: gear?.min_kg ?? 2.5 })}>
-            Add weight
-          </button>
-        )
-      )}
-      {draft.reps !== null && (
-        <Stepper
-          label="reps"
-          value={draft.reps}
-          step={1}
-          min={1}
-          max={1000}
-          whole
-          onChange={(reps) => change({ reps })}
-        />
-      )}
-      {draft.seconds !== null && (
-        <Stepper
-          label="time"
-          value={draft.seconds}
-          step={timeStep(draft.seconds)}
-          min={5}
-          max={86400}
-          whole
-          show={clock}
-          onChange={(seconds) => change({ seconds })}
-        />
-      )}
-      {exercise.log_type === "distance" && (
-        <Stepper
-          label="km"
-          value={(draft.distance_m ?? 0) / 1000}
-          step={0.1}
-          max={1000}
-          onChange={(km) => change({ distance_m: Math.round(km * 1000) || null })}
-        />
-      )}
-    </div>
+    <>
+      {main === "reps" ? reps : main === "time" ? time : km}
+      <div className="fields">
+        {weight}
+        {main !== "time" && time}
+        {main !== "km" && km}
+      </div>
+    </>
   );
 }
 
@@ -429,24 +468,65 @@ function Countdown({ timer }: { timer: Timer }) {
   const now = useNow(100);
   const ready = now < timer.startsAt;
   const left = Math.ceil(((ready ? timer.startsAt : timer.endsAt) - now) / 1000);
-  const part = ready ? 0 : (now - timer.startsAt) / (timer.endsAt - timer.startsAt);
+  const text = ready ? String(Math.max(left, 1)) : clock(left);
+  const part = (timer.endsAt - now) / (timer.endsAt - timer.startsAt);
   return (
-    <div className={ready ? "countdown ready" : "countdown"} role="timer">
-      <span>{ready ? "Get ready" : "Go"}</span>
-      <strong>{ready ? Math.max(left, 1) : clock(left)}</strong>
-      <i style={{ transform: `scaleX(${Math.min(1, part)})` }} />
+    <div className={ready ? "dial wide" : "dial wide go"} role="timer">
+      <div className="center" style={numberSize(text)}>
+        <TimeRing left={ready ? 0 : part} />
+        <span>{ready ? "Get ready" : "Go"}</span>
+        <strong>{text}</strong>
+      </div>
     </div>
   );
 }
 
+const REPS_LEFT = [0, 1, 2, 3, 4].map((n) => ({ value: n, name: n === 4 ? "4+" : String(n) }));
+
+function Rest({ workout, step, timer }: { workout: Workout; step: Step; timer: Timer }) {
+  const now = useNow(100);
+  const from = workout.exercises.find((r) => r.id === timer.rowId);
+  const automatic = startsByItself(from, step);
+  const last = from?.sets.filter((s) => !s.warmup).at(-1);
+  const text = clock(Math.ceil((timer.endsAt - now) / 1000));
+  return (
+    <>
+      <div className="dial">
+        <button onClick={() => addRest(-15)} aria-label="15 seconds less rest">
+          −15
+        </button>
+        <div className="center" role="timer" aria-label="Rest" style={numberSize(text)}>
+          <TimeRing left={(timer.endsAt - now) / (timer.endsAt - timer.startsAt)} />
+          <span>Rest</span>
+          <strong>{text}</strong>
+        </div>
+        <button onClick={() => addRest(15)} aria-label="15 seconds more rest">
+          +15
+        </button>
+      </div>
+      {automatic && <p className="aside automatic">The next set starts by itself</p>}
+      {last?.reps && !automatic && (
+        <div className="reps-left">
+          <span className="aside">Reps left in you?</span>
+          <Choices
+            label="Reps left in you"
+            options={REPS_LEFT}
+            value={last.reps_left}
+            onChange={(reps_left) => editSet({ ...last, reps_left })}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 function Dock(props: {
-  workout: Workout;
   step: Step;
   timer: Timer | null;
   warmup: boolean;
   onWarmup: (on: boolean) => void;
 }) {
-  const { workout, step, timer, warmup } = props;
+  const { step, timer, warmup } = props;
   const { row } = step;
   const draft = draftFor(row, useStore());
   const now = useNow(timer?.kind === "work" ? 250 : null);
@@ -469,15 +549,21 @@ function Dock(props: {
     logSet(row.id, draft, { warmup });
     props.onWarmup(false);
   };
-  const from = workout.exercises.find((r) => r.id === timer?.rowId);
+  // While resting, "Skip rest" is here and the values of the next set are above it.
+  const skip = timer && (
+    <button className="small tall-button" onClick={skipRest}>
+      Skip rest
+    </button>
+  );
   return (
-    <div className="dock">
-      {timer && <Rest timer={timer} from={from} automatic={startsByItself(from, step)} />}
+    <div className="dock two">
       {isTimed(row) ? (
-        <div className="two">
-          <button className="small tall-button" onClick={log}>
-            Log it
-          </button>
+        <>
+          {skip ?? (
+            <button className="small tall-button" onClick={log}>
+              Log it
+            </button>
+          )}
           <button
             className="primary"
             onClick={() => {
@@ -487,51 +573,14 @@ function Dock(props: {
           >
             Start {clock(draft.seconds!)}
           </button>
-        </div>
+        </>
       ) : (
-        <button className="primary" onClick={log}>
-          {warmup ? "Log warm-up" : "Log set"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const REPS_LEFT = [0, 1, 2, 3, 4].map((n) => ({ value: n, name: n === 4 ? "4+" : String(n) }));
-
-function Rest(props: { timer: Timer; from: ExerciseRow | undefined; automatic: boolean }) {
-  const { timer, from, automatic } = props;
-  const now = useNow(250);
-  const last = from?.sets.filter((s) => !s.warmup).at(-1);
-  const part = (now - timer.startsAt) / (timer.endsAt - timer.startsAt);
-  return (
-    <div className="rest">
-      <div className="rest-row">
-        <div role="timer" aria-label="Rest">
-          <strong>{clock(Math.ceil((timer.endsAt - now) / 1000))}</strong>
-          <span className="aside">{automatic ? "rest, then it starts by itself" : "rest"}</span>
-        </div>
-        <button className="small" onClick={() => addRest(-15)} aria-label="15 seconds less rest">
-          −15
-        </button>
-        <button className="small" onClick={() => addRest(15)} aria-label="15 seconds more rest">
-          +15
-        </button>
-        <button className="small" onClick={skipRest}>
-          Skip
-        </button>
-      </div>
-      <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, part))})` }} />
-      {last?.reps && !automatic && (
-        <div className="reps-left">
-          <span className="aside">Reps left in you?</span>
-          <Choices
-            label="Reps left in you"
-            options={REPS_LEFT}
-            value={last.reps_left}
-            onChange={(reps_left) => editSet({ ...last, reps_left })}
-          />
-        </div>
+        <>
+          {skip}
+          <button className="primary" onClick={log}>
+            {warmup ? "Log warm-up" : "Log set"}
+          </button>
+        </>
       )}
     </div>
   );

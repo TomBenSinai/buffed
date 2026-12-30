@@ -15,7 +15,11 @@ from .deps import Db
 router = APIRouter()
 
 MAX_NOTES = 100
-Kind = Literal["goal", "like", "dislike", "equipment", "schedule", "limitation", "other"]
+Kind = Literal[
+    "goal", "like", "dislike", "equipment", "schedule", "limitation", "other", "instruction"
+]
+INSTRUCTION = "instruction"
+"""The trainer does what these say, so they only ever come from the user."""
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=r"\S")
 ]

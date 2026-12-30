@@ -82,9 +82,13 @@ remembers the address. It only stays off if you stop it yourself with `docker co
   limitations, so a new chat knows you as well as an old one. It also looks at what you skip, swap or
   rate badly. See, change or delete the notes in Settings, where each says whether you said it or
   Claude guessed it.
+- **Your instructions.** Tell the trainer how to work, such as "always end with abs" or "never more than
+  45 minutes". Say it in a chat or add it in Settings. It counts in every chat, also ones already open.
 - **Or plan it yourself.** Pick exercises and set weights, order and rest, or start from an earlier
   workout. After Start you only see what to do now. Exercises can be done in turn, which gives you
   supersets, circuits and intervals.
+- **The ring.** One big number to look at: the reps or time to do, with a piece of the ring for every
+  set. It becomes the clock while you rest and during timed sets.
 - **Timers.** Rest starts when you log a set. Timed sets count down, log themselves and move on to
   the next one after the rest. The screen stays on, and beeps mark the last three seconds.
 - **Next weight.** Buffed suggests it with double progression: first more reps, then more weight. It

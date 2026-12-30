@@ -2,13 +2,23 @@ import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { type ClaudeStatus, formatReset } from "./api";
 import { SendIcon, StopIcon } from "./icons";
 import { MessageView } from "./MessageView";
+import { starters } from "./starters";
+import { useStore } from "./store";
 import { messageText, useChat } from "./useChat";
 
-const STARTERS = [
-  "45 minutes, push day, shoulder feels tired",
-  "Quick full-body session at home",
-  "I only train once a week. What matters most?",
-];
+/** On its own, so a running workout doesn't redraw the whole chat. */
+function Starters({ onPick }: { onPick: (text: string) => void }) {
+  const store = useStore();
+  return (
+    <div className="starters">
+      {starters(store).map((text) => (
+        <button key={text} onClick={() => onPick(text)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function StatusBanner({ status, onOpen }: { status: ClaudeStatus | null; onOpen: () => void }) {
   if (!status || status.state === "ready") return null;
@@ -117,13 +127,7 @@ export function Trainer({ chatId, isNew, status, onActivity, onOpenSettings, onT
           <div className="empty">
             <h1>What are we training?</h1>
             <p>Say how much time you have, what you want to work on and how you feel.</p>
-            <div className="starters">
-              {STARTERS.map((text) => (
-                <button key={text} onClick={() => submit(text)}>
-                  {text}
-                </button>
-              ))}
-            </div>
+            <Starters onPick={submit} />
           </div>
         )}
         {chat.messages.map((message, i) => (

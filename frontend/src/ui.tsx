@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { numberSize } from "./Dial";
 import { CloseIcon, MinusIcon, NewIcon } from "./icons";
 import { number } from "./training";
 
@@ -50,6 +51,8 @@ interface StepperProps {
   max?: number;
   whole?: boolean;
   small?: boolean;
+  /** Drawn around the number. */
+  ring?: ReactNode;
   /** Show and read the value in another form, such as 1:30. */
   show?: (value: number) => string;
   onChange: (value: number) => void;
@@ -69,11 +72,16 @@ export function Stepper({ min = 0, max = Infinity, ...p }: StepperProps) {
     if (value !== null) change(value);
   };
   return (
-    <div className={p.small ? "stepper small-stepper" : "stepper"} role="group" aria-label={p.label}>
+    <div
+      className={p.ring ? "stepper dial" : p.small ? "stepper small-stepper" : "stepper"}
+      role="group"
+      aria-label={p.label}
+    >
       <button onClick={() => change(p.value - p.step)} aria-label={`Less ${p.label}`}>
         <MinusIcon />
       </button>
-      <label>
+      <label style={numberSize(typed ?? shown)}>
+        {p.ring}
         {p.show ? (
           <output>{shown}</output>
         ) : (
@@ -81,7 +89,6 @@ export function Stepper({ min = 0, max = Infinity, ...p }: StepperProps) {
             inputMode={p.whole ? "numeric" : "decimal"}
             value={typed ?? shown}
             aria-label={p.label}
-            className={(typed ?? shown).length > 4 ? "long" : undefined}
             style={{ width: `${Math.max(2, (typed ?? shown).length) + 0.3}ch` }}
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => type(e.target.value)}

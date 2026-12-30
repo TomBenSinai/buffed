@@ -201,6 +201,21 @@ test("a set is logged with one tap, and the rest timer starts", async () => {
   expect(saved("exercise")[0]).not.toHaveProperty("sets");
 });
 
+test("the ring shows the set you're on, then the rest, and skipping brings the reps back", async () => {
+  await begin("Bench Press");
+  const pieces = () => [...document.querySelectorAll(".ring .arc")].map((arc) => arc.classList[1]);
+  expect(pieces()).toEqual(["now", "todo", "todo"]);
+  fireEvent.click(screen.getByText("Log set"));
+  // The next set can be changed while you rest.
+  fireEvent.click(screen.getByLabelText("More kg"));
+  expect(screen.getByRole("textbox", { name: "reps" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Skip rest"));
+  expect(screen.queryByRole("timer")).toBeNull();
+  expect(pieces()).toEqual([undefined, "now", "todo"]);
+  fireEvent.click(screen.getByText("Log set"));
+  await waitFor(() => expect(saved("set").map((s) => s.weight_kg)).toEqual([20, 22.5]));
+});
+
 test("a comma works as a decimal point", async () => {
   await begin("Bench Press");
   fireEvent.change(screen.getByRole("textbox", { name: "kg" }), { target: { value: "42,5" } });
@@ -357,6 +372,18 @@ test("a draft in the chat survives a look at the workout", async () => {
   expect((screen.getByLabelText("Message your trainer") as HTMLTextAreaElement).value).toBe(
     "bar is taken",
   );
+});
+
+test("the suggestions in an empty chat follow the running workout", async () => {
+  render(<App />);
+  await screen.findByText("Make my first workout, 45 minutes");
+  cleanup();
+  await begin("Bench Press");
+  fireEvent.click(screen.getByRole("button", { name: "Trainer" }));
+  screen.getByText("What should I watch out for on Bench Press?");
+  fireEvent.click(screen.getByRole("button", { name: "Workout" }));
+  fireEvent.click(await screen.findByText("Log set"));
+  expect(screen.queryByText("What should I watch out for on Bench Press?")).toBeNull();
 });
 
 test("the app opens without a connection, and an earlier workout can be repeated", async () => {
